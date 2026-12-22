@@ -1,21 +1,19 @@
-# 로컬 개발용 MySQL 8. 실행: docker compose up -d
+# 로컬 개발용 MongoDB 8 단일 노드 replica set(rs0). 실행: docker compose up -d
+# 트랜잭션에는 replica set이 필요하다. 처음 실행 때 healthcheck가 rs.initiate를 한 번 한다.
 services:
-  mysql:
-    image: mysql:8.4
-    environment:
-      MYSQL_DATABASE: timeroom
-      MYSQL_USER: timeroom
-      MYSQL_PASSWORD: timeroom
-      MYSQL_ROOT_PASSWORD: timeroom-root
-      TZ: UTC
-    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=+00:00"]
+  mongo:
+    image: mongo:8.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "3306:3306"
+      # 인증 없는 로컬 전용 DB이므로 이 PC에서만 접속할 수 있게 127.0.0.1에만 연다
+      - "127.0.0.1:27017:27017"
     volumes:
-      - mysql-data:/var/lib/mysql
+      - mongo-data:/data/db
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ptimeroom-root"]
+      # 호스트 127.0.0.1:27017로 rs0를 만든다(앱은 directConnection=true로 접속).
+      # 쓰기 가능한 primary가 선출될 때까지 healthy가 되지 않는다
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"]
       interval: 5s
       retries: 20
 volumes:
-  mysql-data:
+  mongo-data:

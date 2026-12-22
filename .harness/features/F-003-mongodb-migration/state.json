@@ -25,9 +25,13 @@
     }
   },
   "build": {
-    "currentTask": "T-001",
-    "attempts": {},
-    "completed": []
+    "currentTask": "T-002",
+    "attempts": {
+      "T-001": 1
+    },
+    "completed": [
+      "T-001"
+    ]
   },
   "verify": {
     "reviewRounds": 0

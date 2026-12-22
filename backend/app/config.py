@@ -17,8 +17,12 @@ ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
-    # 운영: mysql+pymysql://user:pass@host:3306/timeroom?charset=utf8mb4
-    DATABASE_URL: str = "sqlite:///./timeroom.db"
+    # MongoDB (트랜잭션을 쓰므로 replica set 필요). 기본값은 로컬 docker compose의 rs0
+    # 운영(Atlas): mongodb+srv://user:pass@cluster.example.mongodb.net/
+    MONGODB_URI: str = "mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true"
+    MONGODB_DB: str = "timeroom"
+    # 서버 선택·연결 타임아웃(ms). DB가 닿지 않을 때 /health가 이 시간 뒤 503을 준다
+    MONGODB_TIMEOUT_MS: int = 2000
 
     # 방 생성 규칙 (지시서 §1 기본값)
     ROOM_SIZE: int = 30  # 2026-11-28 결정: 데이터를 충분히 모으려고 10 → 30
