@@ -23,23 +23,24 @@ async def signup(body: s.SignupIn, db: AsyncDatabase = Depends(get_db), settings
 
 
 @public.post("/auth/login", response_model=s.TokenPair, tags=["auth"])
-def login(body: s.LoginIn, db: Session = Depends(get_db), settings=Depends(get_settings_dep),
-          now: datetime = Depends(get_now)):
+async def login(body: s.LoginIn, db: AsyncDatabase = Depends(get_db), settings=Depends(get_settings_dep),
+                now: datetime = Depends(get_now)):
     """실패는 401 INVALID_CREDENTIALS."""
-    return auth.login(db, body, settings, now)
+    return await auth.login(db, body, settings, now)
 
 
 @public.post("/auth/refresh", response_model=s.TokenPair, tags=["auth"])
-def refresh(body: s.RefreshIn, db: Session = Depends(get_db), settings=Depends(get_settings_dep),
-            now: datetime = Depends(get_now)):
+async def refresh(body: s.RefreshIn, db: AsyncDatabase = Depends(get_db), settings=Depends(get_settings_dep),
+                  now: datetime = Depends(get_now)):
     """refresh 토큰으로 새 토큰 쌍을 받는다. 쓴 토큰은 폐기된다. 무효하면 401 INVALID_REFRESH_TOKEN."""
-    return auth.rotate_refresh(db, body.refresh_token, settings, now)
+    return await auth.rotate_refresh(db, body.refresh_token, settings, now)
 
 
 @protected.post("/auth/logout", status_code=204, tags=["auth"])
-def logout(body: s.RefreshIn, user: User = Depends(get_current_user), db: Session = Depends(get_db),
-           now: datetime = Depends(get_now)):
-    auth.revoke_refresh(db, user, body.refresh_token, now)
+async def logout(body: s.RefreshIn, user: dict = Depends(get_current_user),
+                 db: AsyncDatabase = Depends(get_db), now: datetime = Depends(get_now)):
+    """refresh 토큰을 폐기한다. 이미 무효이거나 남의 토큰이어도 204."""
+    await auth.revoke_refresh(db, user, body.refresh_token, now)
 
 
 @protected.delete("/users/me", status_code=204, tags=["users"])

@@ -10,14 +10,11 @@ from bson import ObjectId
 from pymongo.asynchronous.client_session import AsyncClientSession
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app import schemas as s
-from app.db import REFRESH_TOKENS, USERS, run_transaction
+from app.db import REFRESH_TOKENS, USERS, parse_object_id, run_transaction
 from app.errors import AppError
-from app.models import RefreshToken, User
 
 _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("timeroom-dummy-password")  # 없는 이메일도 같은 시간이 걸리게
@@ -67,12 +64,12 @@ def create_access_token(user_id: str, settings, now: datetime) -> str:
     return jwt.encode(payload, _secret(settings), algorithm=ALGORITHM)
 
 
-def decode_access_token(token: str, settings, now: datetime) -> int:
+def decode_access_token(token: str, settings, now: datetime) -> str:
     return decode_access_payload(token, settings, now)[0]
 
 
-def decode_access_payload(token: str, settings, now: datetime) -> tuple[int, int]:
-    """유효하면 (user_id, iat). 만료는 TOKEN_EXPIRED, 그 밖의 문제는 UNAUTHORIZED (401).
+def decode_access_payload(token: str, settings, now: datetime) -> tuple[str, int]:
+    """유효하면 (user_id hex 문자열, iat). 만료는 TOKEN_EXPIRED, 그 밖의 문제는 UNAUTHORIZED (401).
 
     만료 검사는 주입된 now로 한다(테스트에서 시각을 고정할 수 있게).
     """
@@ -87,8 +84,11 @@ def decode_access_payload(token: str, settings, now: datetime) -> tuple[int, int
         raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
     if now.timestamp() >= float(payload["exp"]):
         raise AppError(401, "TOKEN_EXPIRED", "로그인이 만료되었습니다. 토큰을 갱신해 주세요.")
+    sub = payload["sub"]
+    if parse_object_id(sub) is None:  # 사용자 ID는 24자 hex 문자열이어야 한다
+        raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
     try:
-        return int(payload["sub"]), int(payload.get("iat", 0))
+        return sub, int(payload.get("iat", 0))
     except (TypeError, ValueError):
         raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.") from None
 
@@ -126,35 +126,44 @@ def _invalid_refresh() -> AppError:
     return AppError(401, "INVALID_REFRESH_TOKEN", "다시 로그인해 주세요.")
 
 
-def rotate_refresh(db: Session, raw_refresh: str, settings, now: datetime) -> s.TokenPair:
-    """쓴 refresh 토큰은 폐기하고 새 토큰 쌍을 준다."""
-    row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == _hash_refresh(raw_refresh)))
-    if row is None or row.revoked_at is not None or from_db_time(row.expires_at) <= now:
-        raise _invalid_refresh()
-    user = db.get(User, row.user_id)
-    if user is None:
-        raise _invalid_refresh()
-    # 같은 토큰으로 동시에 요청해도 한 번만 성공하게 조건부로 폐기한다
-    revoked = db.execute(
-        update(RefreshToken).where(RefreshToken.id == row.id, RefreshToken.revoked_at.is_(None))
-        .values(revoked_at=to_db_time(now))
-    ).rowcount
-    if revoked != 1:
-        db.rollback()
-        raise _invalid_refresh()
-    pair = issue_tokens(db, user, settings, now)
-    db.commit()
-    return pair
+async def _bump_user(db: AsyncDatabase, user_id: ObjectId, session: AsyncClientSession) -> bool:
+    """사용자 문서에 실제로 써서 탈퇴 트랜잭션과 충돌하게 한다. 사용자가 없으면 False."""
+    res = await db[USERS].update_one({"_id": user_id}, {"$inc": {"rev": 1}}, session=session)
+    return res.matched_count == 1
 
 
-def revoke_refresh(db: Session, user: User, raw_refresh: str, now: datetime) -> None:
+async def rotate_refresh(db: AsyncDatabase, raw_refresh: str, settings, now: datetime) -> s.TokenPair:
+    """쓴 refresh 토큰은 폐기하고 새 토큰 쌍을 준다. 폐기와 새 토큰 저장은 한 트랜잭션이다."""
+    token_hash = _hash_refresh(raw_refresh)
+
+    async def _txn(session: AsyncClientSession) -> s.TokenPair:
+        row = await db[REFRESH_TOKENS].find_one({"token_hash": token_hash}, session=session)
+        if row is None:
+            raise _invalid_refresh()
+        if not await _bump_user(db, row["user_id"], session):
+            raise _invalid_refresh()
+        # 같은 토큰으로 동시에 요청해도 한 번만 성공하게 조건부로 폐기한다(TTL이 아직 안 지운 만료 문서도 거부)
+        revoked = await db[REFRESH_TOKENS].find_one_and_update(
+            {"token_hash": token_hash, "revoked_at": None, "expires_at": {"$gt": now}},
+            {"$set": {"revoked_at": now}},
+            session=session,
+        )
+        if revoked is None:
+            raise _invalid_refresh()
+        user = await db[USERS].find_one({"_id": row["user_id"]}, session=session)
+        if user is None:
+            raise _invalid_refresh()
+        return await issue_tokens(db, user, settings, now, session=session)
+
+    return await run_transaction(db, _txn)
+
+
+async def revoke_refresh(db: AsyncDatabase, user: dict, raw_refresh: str, now: datetime) -> None:
     """본인 refresh 토큰을 폐기한다. 이미 무효이거나 남의 토큰이면 아무것도 하지 않는다."""
-    row = db.scalar(select(RefreshToken).where(
-        RefreshToken.token_hash == _hash_refresh(raw_refresh), RefreshToken.user_id == user.id,
-    ))
-    if row is not None and row.revoked_at is None:
-        row.revoked_at = to_db_time(now)
-        db.commit()
+    await db[REFRESH_TOKENS].update_one(
+        {"token_hash": _hash_refresh(raw_refresh), "user_id": user["_id"], "revoked_at": None},
+        {"$set": {"revoked_at": now}},
+    )
 
 
 # ----- 가입·로그인 -----
@@ -187,11 +196,20 @@ async def signup(db: AsyncDatabase, body: s.SignupIn, settings, now: datetime) -
         raise
 
 
-def login(db: Session, body: s.LoginIn, settings, now: datetime) -> s.TokenPair:
-    user = db.scalar(select(User).where(User.email == body.email.strip().lower()))
-    ok = verify_password(user.password_hash if user else _DUMMY_HASH, body.password)
+async def login(db: AsyncDatabase, body: s.LoginIn, settings, now: datetime) -> s.TokenPair:
+    user = await db[USERS].find_one({"email": body.email.strip().lower()})
+    # 없는 이메일도 같은 시간이 걸리게 더미 해시로 검증한다(스레드풀, 트랜잭션 밖)
+    ok = await run_in_threadpool(verify_password, user["password_hash"] if user else _DUMMY_HASH, body.password)
     if user is None or not ok:
-        raise AppError(401, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 맞지 않습니다.")
-    pair = issue_tokens(db, user, settings, now)
-    db.commit()
-    return pair
+        raise _invalid_credentials()
+
+    async def _txn(session: AsyncClientSession) -> s.TokenPair:
+        if not await _bump_user(db, user["_id"], session):  # 그 사이 탈퇴함
+            raise _invalid_credentials()
+        return await issue_tokens(db, user, settings, now, session=session)
+
+    return await run_transaction(db, _txn)
+
+
+def _invalid_credentials() -> AppError:
+    return AppError(401, "INVALID_CREDENTIALS", "이메일 또는 비밀번호가 맞지 않습니다.")
