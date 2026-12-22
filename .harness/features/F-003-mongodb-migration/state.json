@@ -1,9 +1,18 @@
 {
   "featureId": "F-003-mongodb-migration",
-  "phase": "design_review",
+  "phase": "tests",
   "blocked": null,
   "approvals": {
-    "design": null,
+    "design": {
+      "at": "2026-12-22T13:54:24.907Z",
+      "by": "user",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
+    },
     "tests": null
   },
   "build": {
@@ -35,6 +44,19 @@
       "to": "design_review",
       "actor": "ai",
       "note": "advance"
+    },
+    {
+      "at": "2026-12-22T13:54:24.915Z",
+      "from": "design_review",
+      "to": "tests",
+      "actor": "user",
+      "note": "approve design",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
     }
   ]
 }
