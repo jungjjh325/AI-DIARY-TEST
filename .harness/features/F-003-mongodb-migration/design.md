@@ -50,7 +50,7 @@ backend/
 11. **로그**: 앱은 URI를 로그에 남길 때 `redact_uri()`만 쓴다. `create_app()`에서 `logging.getLogger("pymongo").setLevel(logging.WARNING)` — pymongo DEBUG 명령 로그에는 문서 내용(설문 답·대화·해시)이 담기므로 끈다(AC-020, 일기·LLM 응답 로그 금지 규칙).
    `PyMongoError`(특히 `DuplicateKeyError`의 `details`에는 이메일 같은 키 값이 들어 있음)는 traceback을 남기면 안 된다. Starlette는 `Exception` 처리기가 응답을 돌려준 뒤에도 예외를 다시 던지고 Uvicorn이 그것을 `exc_info`와 함께 기록하므로, `_unhandled_error`만 고쳐서는 막을 수 없다. 그래서 `app/errors.py`에 **`PyMongoError` 전용 처리기 `_mongo_error`**를 따로 등록한다(`ExceptionMiddleware`에서 처리되어 다시 던지지 않음). 이 처리기는 예외 종류와 요청 메서드·경로만 기록하고 500 `INTERNAL_ERROR`(공통 형식)를 준다. `redact_uri()`는 사용자 정보의 비밀번호뿐 아니라 쿼리 문자열 전체를 지운다(쿼리에 인증 값이 들어갈 수 있음).
 12. **이메일 부분 고유 인덱스**: `users_email_unique`는 `email`이 문자열인 문서에만 적용한다(`partialFilterExpression={"email": {"$type": "string"}}`). 2단계에서 이메일 없는 카카오 사용자가 여러 명 생겨도 중복 키 오류가 나지 않게 하려는 것이다. 이메일이 없는 사용자는 `email` 필드를 **아예 두지 않는다**(`null`을 넣지 않음). 이메일이 있는 문서끼리는 지금처럼 중복을 막는다(AC-004 그대로). 로그인 조회는 `find_one({"email": <소문자 문자열>})`이므로 이 인덱스를 그대로 탄다. 새 DB에서 시작하므로 같은 이름의 기존 인덱스와 옵션이 충돌할 일은 없다.
-13. **탈퇴와 동시 쓰기**: 사용자 문서에 내부 필드 `rev`(정수)를 둔다. 사용자 소유 문서를 새로 만드는 트랜잭션(로그인·가입·refresh의 토큰 발급, 설문 제출, 대화 저장)은 첫 단계로 `users.update_one({_id: user_id}, {$inc: {rev: 1}}, session=s)`를 실행하고, `matched_count == 0`이면(그 사이 탈퇴함) 트랜잭션을 중단하고 401 `UNAUTHORIZED`를 준다. 탈퇴 트랜잭션도 첫 단계로 같은 사용자 문서에 쓴다. 두 트랜잭션이 같은 문서에 쓰므로 하나는 WriteConflict로 재시도되고, 재시도 때 사용자가 없으면 아무것도 만들지 않는다. 작업별 순서:
+13. **탈퇴와 동시 쓰기**: 사용자 문서에 내부 필드 `rev`(정수)를 둔다. 사용자 소유 문서를 새로 만드는 트랜잭션(토큰 발급, 설문 제출, 대화 저장)은 아래 순서표에 따라 사용자 문서에 실제 쓰기를 한다(가입은 `insert_one`, 나머지는 `users.update_one({_id: user_id}, {$inc: {rev: 1}}, session=s)`). `matched_count == 0`이면(그 사이 탈퇴함) 트랜잭션을 중단하고 401을 준다. 탈퇴 트랜잭션도 첫 단계로 같은 사용자 문서에 쓴다. 두 트랜잭션이 같은 문서에 쓰므로 하나는 WriteConflict로 재시도되고, 재시도 때 사용자가 없으면 아무것도 만들지 않는다. 작업별 순서:
 
    | 작업 | 트랜잭션 순서 |
    |---|---|
@@ -181,8 +181,9 @@ async def issue_tokens(db, user: dict, settings, now, *, session=None) -> s.Toke
 async def signup(db, body: s.SignupIn, settings, now) -> s.TokenPair     # 트랜잭션, DuplicateKeyError → 409 EMAIL_TAKEN
 async def login(db, body: s.LoginIn, settings, now) -> s.TokenPair
 async def rotate_refresh(db, raw: str, settings, now) -> s.TokenPair
-    # 트랜잭션: find_one_and_update({token_hash, revoked_at: None, expires_at: {$gt: now}}, {$set: {revoked_at: now}})
-    #          None이면 401 INVALID_REFRESH_TOKEN (TTL이 아직 안 지운 만료 문서도 여기서 거부). 사용자 없으면 401. 새 토큰 insert
+    # 트랜잭션(주요 결정 13 순서표): token_hash로 토큰 조회해 user_id 확인 → users rev 증가(0건이면 401)
+    #   → find_one_and_update({token_hash, revoked_at: None, expires_at: {$gt: now}}, {$set: {revoked_at: now}})
+    #   None이면 401 INVALID_REFRESH_TOKEN (TTL이 아직 안 지운 만료 문서도 여기서 거부) → 새 토큰 insert
 async def revoke_refresh(db, user: dict, raw: str, now) -> None
     # update_one({token_hash, user_id, revoked_at: None}, {$set: {revoked_at: now}})
 
@@ -286,7 +287,7 @@ volumes:
 - 바뀌는 점: 방 경로의 숫자가 아닌 id(`/rooms/abc`)는 422가 아니라 404 `NOT_FOUND`(AC-007). 새 에러 코드 `DB_UNAVAILABLE`(503, 인덱스 미준비·DB 연결 불가, AC-021).
 - `DuplicateKeyError`: `keyPattern`으로 구분(주요 결정 15). `{"email": 1}` → 409 `EMAIL_TAKEN`. 설문 `user_id`·방 `(user_id, kind, seq)` → 트랜잭션 한 번 더 실행(그래도 실패면 500). 그 밖 → 500.
 - `PyMongoError`: 전용 처리기 `_mongo_error`가 500 `INTERNAL_ERROR`(traceback 없이 예외 종류·경로만 기록).
-- 트랜잭션 안에서 예외가 나면 `with_transaction`이 중단(abort)하고 예외를 다시 던진다 → 아무것도 바뀌지 않음. 단, 커밋 단계의 네트워크 오류처럼 결과가 불확실한 경우(`UnknownTransactionCommitResult`)는 드라이버가 커밋을 재시도하며, 끝내 실패하면 커밋됐는지 알 수 없는 상태로 500을 준다. 처리되지 않은 예외(`PyMongoError` 포함)는 기존 전역 핸들러가 500 `INTERNAL_ERROR`(공통 형식).
+- 트랜잭션 안에서 예외가 나면 `with_transaction`이 중단(abort)하고 예외를 다시 던진다 → 아무것도 바뀌지 않음. 단, 커밋 단계의 네트워크 오류처럼 결과가 불확실한 경우(`UnknownTransactionCommitResult`)는 드라이버가 커밋을 재시도하며, 끝내 실패하면 커밋됐는지 알 수 없는 상태로 500을 준다. 그 밖의 처리되지 않은 예외는 기존 전역 핸들러가 500 `INTERNAL_ERROR`(공통 형식).
 - `/health`: ping·인덱스 재시도에서 나는 모든 예외 → 503 `{"status":"degraded","db":"error"}`.
 - 인격 생성 실패는 응답 에러가 아니라 방 `status=failed`(그대로). 대화 LLM 실패 시 메시지 둘 다 저장 안 함.
 - 로그: URI는 `redact_uri()`로만, 실패 로그는 방 id·예외 종류만. 토큰·비밀번호·`JWT_SECRET`·프롬프트·LLM 응답·일기 본문은 로그에 없다. pymongo 로거는 WARNING.
