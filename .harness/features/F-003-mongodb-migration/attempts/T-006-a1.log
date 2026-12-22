@@ -1,0 +1,1388 @@
+$ python3 -m pytest backend/tests -q -p no:cacheprovider -c backend/pytest.ini --rootdir=. --import-mode=importlib --junitxml=.harness/tmp/junit.xml
+exit: 1
+--- stdout ---
+........................................................................ [ 19%]
+................F............................................FF......... [ 39%]
+...........FF............................FFF............................ [ 59%]
+.............F.......................................................... [ 79%]
+.........................................F.............................. [ 99%]
+...                                                                      [100%]
+=================================== FAILURES ===================================
+________ test_ac_005_protected_accepts_bearer[DELETE /api/v1/users/me] _________
+
+make_client = <function make_client.<locals>._make at 0x7f99f4c42e80>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCJ0eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzk3OTUzODE4LCJleHAiOjE3OTc5NTU2MTh9.fzKegnzTIQwICjhG81HnuxZMM5aSnSFrBHUbxboXlQM'}
+make_survey_room = <function make_survey_room.<locals>._make at 0x7f99f4c42b60>
+method = 'DELETE', path = '/api/v1/users/me', body = None
+
+    @pytest.mark.parametrize("method,path,body", PROTECTED, ids=[f"{m} {p}" for m, p, _ in PROTECTED])
+    def test_ac_005_protected_accepts_bearer(make_client, auth_headers, make_survey_room, method, path, body):
+        client = make_client()
+        # 2단계: 방·설문 경로는 실제 데이터를 읽으므로 설문을 먼저 내서 방을 만든다 (없으면 404가 정상)
+        room_id = make_survey_room(client, auth_headers)
+>       res = client.request(method, path.format(room_id=room_id), json=body, headers=auth_headers)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/home/user/AI-DIARY/backend/tests/test_errors_auth.py:153: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:518: in request
+    return super().request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:794: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:991: in send
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:985: in send
+    response.read()
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:891: in read
+    self._content = b"".join(self.iter_bytes())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:907: in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:962: in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:138: in __iter__
+    yield from self._stream
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:384: in iter_body
+    exit_stack.close()
+/usr/local/lib/python3.13/contextlib.py:627: in close
+    self.__exit__(None, None, None)
+/usr/local/lib/python3.13/contextlib.py:619: in __exit__
+    raise exc
+/usr/local/lib/python3.13/contextlib.py:604: in __exit__
+    if cb(*exc_details):
+       ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:399: in close_app
+    raise exception
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:366: in run_app
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/applications.py:1222: in __call__
+    await super().__call__(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py:164: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py:697: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:2969: in app
+    await route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1926: in handle
+    await self.original_router.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:3055: in handle
+    await included_router._handle_selected(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1955: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1379: in handle
+    await effective_context.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:179: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:165: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:769: in app
+    raw_response = await run_endpoint_function(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:390: in run_endpoint_function
+    return await run_in_threadpool(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py:34: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:251: in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+/home/user/AI-DIARY/backend/app/routers/account.py:49: in delete_me
+    db.delete(user)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = AsyncCollection(AsyncDatabase(AsyncMongoClient(host=['127.0.0.1:27017'], document_class=dict, tz_aware=True, connect=T...erverselectiontimeoutms=2000, connecttimeoutms=2000, appname='timeroom'), 'timeroom_test_aa8b338a_32cd79d0'), 'delete')
+args = ({'_id': ObjectId('000000000000000000000001'), 'created_at': datetime.datetime(2026, 12, 22, 15, 36, 58, tzinfo=datetime.timezone.utc), 'email': 'a@example.com', 'nickname': '하루', ...},)
+kwargs = {}
+
+    def __call__(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise an error so that some API misusages are easier to debug."""
+        if "." not in self._name:
+>           raise TypeError(
+                f"'{type(self).__name__}' object is not callable. If you "
+                "meant to call the '%s' method on an 'AsyncDatabase' "
+                "object it is failing because no such method "
+                "exists." % self._name
+            )
+E           TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py:414: TypeError
+------------------------------ Captured log call -------------------------------
+ERROR    app.errors:errors.py:76 처리되지 않은 오류: DELETE /api/v1/users/me
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py", line 697, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 2969, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1926, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 3055, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1955, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1379, in handle
+    await effective_context.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 179, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 165, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 769, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 390, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    return function(**arguments)
+  File "/home/user/AI-DIARY/backend/app/routers/account.py", line 49, in delete_me
+    db.delete(user)
+    ~~~~~~~~~^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py", line 414, in __call__
+    raise TypeError(
+    ...<4 lines>...
+    )
+TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+_________________ test_ac_010_delete_me_removes_all_documents __________________
+
+make_env = <function make_env.<locals>._make at 0x7f9a0623d8a0>
+mongo_db = <function mongo_db.<locals>._get at 0x7f9a06180d60>
+check_error = <function assert_error_body at 0x7f9a07b6ba60>
+
+    def test_ac_010_delete_me_removes_all_documents(make_env, mongo_db, check_error):
+        env = make_env()
+        a_tokens, a_headers, a_room = user_with_chat(env, "a-user@example.com", tag="A")
+        b_tokens, b_headers, b_room = user_with_chat(env, "b-user@example.com", tag="B")
+        login(env.client, "a-user@example.com")  # refresh 토큰 문서를 하나 더 만든다
+    
+        db = mongo_db()
+        a_id, b_id = a_tokens["user"]["id"], b_tokens["user"]["id"]
+        a_rooms = room_ids_of(db, a_id)
+        b_rooms = room_ids_of(db, b_id)
+        assert a_rooms == [oid(a_room)] and b_rooms == [oid(b_room)]
+        a_before = user_counts(db, a_id, a_rooms)
+        b_before = user_counts(db, b_id, b_rooms)
+        # 테스트 자체 점검: 지우기 전에는 모든 컬렉션에 A의 문서가 있다
+        assert all(a_before[name] >= 1 for name in USER_COLLECTIONS), a_before
+        assert a_before["chat_messages"] == 4
+        assert a_before["refresh_tokens"] >= 2
+    
+>       res = env.client.delete(f"{PREFIX}/users/me", headers=a_headers)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/home/user/AI-DIARY/backend/tests/test_f003_auth.py:334: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:1311: in delete
+    return self.request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:518: in request
+    return super().request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:794: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:991: in send
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:985: in send
+    response.read()
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:891: in read
+    self._content = b"".join(self.iter_bytes())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:907: in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:962: in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:138: in __iter__
+    yield from self._stream
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:384: in iter_body
+    exit_stack.close()
+/usr/local/lib/python3.13/contextlib.py:627: in close
+    self.__exit__(None, None, None)
+/usr/local/lib/python3.13/contextlib.py:619: in __exit__
+    raise exc
+/usr/local/lib/python3.13/contextlib.py:604: in __exit__
+    if cb(*exc_details):
+       ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:399: in close_app
+    raise exception
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:366: in run_app
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/applications.py:1222: in __call__
+    await super().__call__(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py:164: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py:697: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:2969: in app
+    await route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1926: in handle
+    await self.original_router.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:3055: in handle
+    await included_router._handle_selected(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1955: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1379: in handle
+    await effective_context.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:179: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:165: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:769: in app
+    raw_response = await run_endpoint_function(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:390: in run_endpoint_function
+    return await run_in_threadpool(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py:34: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:251: in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+/home/user/AI-DIARY/backend/app/routers/account.py:49: in delete_me
+    db.delete(user)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = AsyncCollection(AsyncDatabase(AsyncMongoClient(host=['127.0.0.1:27017'], document_class=dict, tz_aware=True, connect=T...erverselectiontimeoutms=2000, connecttimeoutms=2000, appname='timeroom'), 'timeroom_test_aa8b338a_7606075d'), 'delete')
+args = ({'_id': ObjectId('6b2a9936000becc1cf7071e0'), 'email': 'a-user@example.com', 'password_hash': '$argon2id$v=19$m=65536,t=3,p=4$WeJpqQUv63B1XRiMzxgprQ$lULg3imHoWeigzmCKPfGJ4MCjFyJuh1H/I2udndDuDU', 'nickname': '하루', ...},)
+kwargs = {}
+
+    def __call__(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise an error so that some API misusages are easier to debug."""
+        if "." not in self._name:
+>           raise TypeError(
+                f"'{type(self).__name__}' object is not callable. If you "
+                "meant to call the '%s' method on an 'AsyncDatabase' "
+                "object it is failing because no such method "
+                "exists." % self._name
+            )
+E           TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py:414: TypeError
+------------------------------ Captured log call -------------------------------
+ERROR    app.errors:errors.py:76 처리되지 않은 오류: DELETE /api/v1/users/me
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py", line 697, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 2969, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1926, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 3055, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1955, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1379, in handle
+    await effective_context.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 179, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 165, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 769, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 390, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    return function(**arguments)
+  File "/home/user/AI-DIARY/backend/app/routers/account.py", line 49, in delete_me
+    db.delete(user)
+    ~~~~~~~~~^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py", line 414, in __call__
+    raise TypeError(
+    ...<4 lines>...
+    )
+TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+____________________ test_ac_011_delete_failure_rolls_back _____________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f99f4c7f850>
+make_env = <function make_env.<locals>._make at 0x7f9a061828e0>
+mongo_db = <function mongo_db.<locals>._get at 0x7f9a06182480>
+
+    def test_ac_011_delete_failure_rolls_back(monkeypatch, make_env, mongo_db):
+>       import app.services.users as users_module
+E       ModuleNotFoundError: No module named 'app.services.users'
+
+/home/user/AI-DIARY/backend/tests/test_f003_auth.py:354: ModuleNotFoundError
+_________________ test_ac_016_old_tokens_rejected_after_delete _________________
+
+make_env = <function make_env.<locals>._make at 0x7f9a0619d4e0>
+check_error = <function assert_error_body at 0x7f9a07b6ba60>
+
+    def test_ac_016_old_tokens_rejected_after_delete(make_env, check_error):
+        env = make_env()
+        me = signup(env.client, email="me@example.com")
+        h = bearer(me["access_token"])
+>       assert env.client.delete(f"{PREFIX}/users/me", headers=h).status_code == 204
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/home/user/AI-DIARY/backend/tests/test_f003_auth.py:708: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:1311: in delete
+    return self.request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:518: in request
+    return super().request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:794: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:991: in send
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:985: in send
+    response.read()
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:891: in read
+    self._content = b"".join(self.iter_bytes())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:907: in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:962: in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:138: in __iter__
+    yield from self._stream
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:384: in iter_body
+    exit_stack.close()
+/usr/local/lib/python3.13/contextlib.py:627: in close
+    self.__exit__(None, None, None)
+/usr/local/lib/python3.13/contextlib.py:619: in __exit__
+    raise exc
+/usr/local/lib/python3.13/contextlib.py:604: in __exit__
+    if cb(*exc_details):
+       ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:399: in close_app
+    raise exception
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:366: in run_app
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/applications.py:1222: in __call__
+    await super().__call__(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py:164: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py:697: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:2969: in app
+    await route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1926: in handle
+    await self.original_router.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:3055: in handle
+    await included_router._handle_selected(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1955: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1379: in handle
+    await effective_context.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:179: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:165: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:769: in app
+    raw_response = await run_endpoint_function(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:390: in run_endpoint_function
+    return await run_in_threadpool(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py:34: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:251: in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+/home/user/AI-DIARY/backend/app/routers/account.py:49: in delete_me
+    db.delete(user)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = AsyncCollection(AsyncDatabase(AsyncMongoClient(host=['127.0.0.1:27017'], document_class=dict, tz_aware=True, connect=T...erverselectiontimeoutms=2000, connecttimeoutms=2000, appname='timeroom'), 'timeroom_test_aa8b338a_9b2b5960'), 'delete')
+args = ({'_id': ObjectId('6b2a993d000becc1cf707252'), 'email': 'me@example.com', 'password_hash': '$argon2id$v=19$m=65536,t=3,p=4$kQJgqe+NoAq9LcBFaow/pw$AUBzDU930szWNC19lipx5rBCfy7jdv/DKW74JfcKEWg', 'nickname': '하루', ...},)
+kwargs = {}
+
+    def __call__(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise an error so that some API misusages are easier to debug."""
+        if "." not in self._name:
+>           raise TypeError(
+                f"'{type(self).__name__}' object is not callable. If you "
+                "meant to call the '%s' method on an 'AsyncDatabase' "
+                "object it is failing because no such method "
+                "exists." % self._name
+            )
+E           TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py:414: TypeError
+------------------------------ Captured log call -------------------------------
+ERROR    app.errors:errors.py:76 처리되지 않은 오류: DELETE /api/v1/users/me
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py", line 697, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 2969, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1926, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 3055, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1955, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1379, in handle
+    await effective_context.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 179, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 165, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 769, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 390, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    return function(**arguments)
+  File "/home/user/AI-DIARY/backend/app/routers/account.py", line 49, in delete_me
+    db.delete(user)
+    ~~~~~~~~~^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py", line 414, in __call__
+    raise TypeError(
+    ...<4 lines>...
+    )
+TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+__________________ test_ac_016_can_signup_again_after_delete ___________________
+
+make_env = <function make_env.<locals>._make at 0x7f9a062ce480>
+check_error = <function assert_error_body at 0x7f9a07b6ba60>
+
+    def test_ac_016_can_signup_again_after_delete(make_env, check_error):
+        env = make_env()
+        me = signup(env.client, email="me@example.com")
+>       assert env.client.delete(f"{PREFIX}/users/me", headers=bearer(me["access_token"])).status_code == 204
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/home/user/AI-DIARY/backend/tests/test_f003_auth.py:725: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:1311: in delete
+    return self.request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:518: in request
+    return super().request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:794: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:991: in send
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:985: in send
+    response.read()
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:891: in read
+    self._content = b"".join(self.iter_bytes())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:907: in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:962: in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:138: in __iter__
+    yield from self._stream
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:384: in iter_body
+    exit_stack.close()
+/usr/local/lib/python3.13/contextlib.py:627: in close
+    self.__exit__(None, None, None)
+/usr/local/lib/python3.13/contextlib.py:619: in __exit__
+    raise exc
+/usr/local/lib/python3.13/contextlib.py:604: in __exit__
+    if cb(*exc_details):
+       ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:399: in close_app
+    raise exception
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:366: in run_app
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/applications.py:1222: in __call__
+    await super().__call__(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py:164: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py:697: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:2969: in app
+    await route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1926: in handle
+    await self.original_router.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:3055: in handle
+    await included_router._handle_selected(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1955: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1379: in handle
+    await effective_context.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:179: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:165: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:769: in app
+    raw_response = await run_endpoint_function(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:390: in run_endpoint_function
+    return await run_in_threadpool(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py:34: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:251: in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+/home/user/AI-DIARY/backend/app/routers/account.py:49: in delete_me
+    db.delete(user)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = AsyncCollection(AsyncDatabase(AsyncMongoClient(host=['127.0.0.1:27017'], document_class=dict, tz_aware=True, connect=T...erverselectiontimeoutms=2000, connecttimeoutms=2000, appname='timeroom'), 'timeroom_test_aa8b338a_cb69082e'), 'delete')
+args = ({'_id': ObjectId('6b2a993d000becc1cf707256'), 'email': 'me@example.com', 'password_hash': '$argon2id$v=19$m=65536,t=3,p=4$f/DoDcSLQZlGiWvF0rQjKg$t39nznRaoTQgEnEzzytEWWbCOk8Yy8Cwc0aISoRQupA', 'nickname': '하루', ...},)
+kwargs = {}
+
+    def __call__(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise an error so that some API misusages are easier to debug."""
+        if "." not in self._name:
+>           raise TypeError(
+                f"'{type(self).__name__}' object is not callable. If you "
+                "meant to call the '%s' method on an 'AsyncDatabase' "
+                "object it is failing because no such method "
+                "exists." % self._name
+            )
+E           TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py:414: TypeError
+------------------------------ Captured log call -------------------------------
+ERROR    app.errors:errors.py:76 처리되지 않은 오류: DELETE /api/v1/users/me
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py", line 697, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 2969, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1926, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 3055, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1955, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1379, in handle
+    await effective_context.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 179, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 165, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 769, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 390, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    return function(**arguments)
+  File "/home/user/AI-DIARY/backend/app/routers/account.py", line 49, in delete_me
+    db.delete(user)
+    ~~~~~~~~~^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py", line 414, in __call__
+    raise TypeError(
+    ...<4 lines>...
+    )
+TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+_____________________ test_ac_001_requirements_use_pymongo _____________________
+
+    def test_ac_001_requirements_use_pymongo():
+        files = sorted(BACKEND_DIR.glob("requirements*.txt"))
+        assert files, "requirements*.txt가 없음"
+        for path in files:
+            names = requirement_names(path)
+            for bad in FORBIDDEN_PACKAGES:
+>               assert bad not in names, f"{path.name}에 {bad}가 남아 있음"
+E               AssertionError: requirements.txt에 sqlalchemy가 남아 있음
+E               assert 'sqlalchemy' not in {'alembic', 'argon2-cffi', 'cryptography', 'fastapi', 'openai', 'pydantic', ...}
+
+/home/user/AI-DIARY/backend/tests/test_f003_db.py:114: AssertionError
+______________________ test_ac_001_alembic_files_removed _______________________
+
+    def test_ac_001_alembic_files_removed():
+>       assert not (BACKEND_DIR / "alembic").exists(), "backend/alembic/ 폴더가 남아 있음"
+E       AssertionError: backend/alembic/ 폴더가 남아 있음
+E       assert not True
+E        +  where True = exists()
+E        +    where exists = (PosixPath('/home/user/AI-DIARY/backend') / 'alembic').exists
+
+/home/user/AI-DIARY/backend/tests/test_f003_db.py:120: AssertionError
+_______________________ test_ac_001_no_forbidden_imports _______________________
+
+    def test_ac_001_no_forbidden_imports():
+        offenders = []
+        for folder in ("app", "tests"):
+            for path in sorted((BACKEND_DIR / folder).rglob("*.py")):
+                bad = imported_modules(path) & set(FORBIDDEN_PACKAGES)
+                if bad:
+                    offenders.append(f"{path.relative_to(BACKEND_DIR)}: {sorted(bad)}")
+>       assert offenders == [], "금지된 패키지를 import하는 파일: " + ", ".join(offenders)
+E       AssertionError: 금지된 패키지를 import하는 파일: app/models/__init__.py: ['sqlalchemy'], app/routers/account.py: ['sqlalchemy']
+E       assert ["app/models/...sqlalchemy']"] == []
+E         
+E         Left contains 2 more items, first extra item: "app/models/__init__.py: ['sqlalchemy']"
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E         - []
+E         + [
+E         +     "app/models/__init__.py: ['sqlalchemy']",
+E         +     "app/routers/account.py: ['sqlalchemy']",
+E         + ]
+
+/home/user/AI-DIARY/backend/tests/test_f003_db.py:132: AssertionError
+__________________ test_ac_016_real_paths_have_no_mock_header __________________
+
+make_env = <function make_env.<locals>._make at 0x7f9a0623d4e0>
+
+    def test_ac_016_real_paths_have_no_mock_header(make_env):
+        env = make_env()
+        c = env.client
+        tokens = signup(env.client, email="real@example.com")
+        headers = bearer(tokens["access_token"])
+    
+        res = c.post(f"{PREFIX}/auth/login", json={"email": "real@example.com", "password": PASSWORD})
+        assert_real(res, 200)
+        res = c.post(f"{PREFIX}/auth/refresh", json={"refresh_token": res.json()["refresh_token"]})
+        assert_real(res, 200)
+        assert_real(c.get(f"{PREFIX}/rooms", headers=headers), 200)
+        assert_real(c.get(f"{PREFIX}/survey", headers=headers), 404)
+    
+        room_id = submit_survey(c, headers, make_answers(c))
+        assert_real(c.get(f"{PREFIX}/survey", headers=headers), 200)
+        assert_real(c.get(f"{PREFIX}/rooms", headers=headers), 200)
+        assert_real(c.get(f"{PREFIX}/rooms/not-an-id", headers=headers), 404)
+        assert_real(c.post(f"{PREFIX}/rooms/{room_id}/build", headers=headers), 409)  # built → ROOM_NOT_BUILDABLE
+        assert_real(c.delete(f"{PREFIX}/rooms/{room_id}/chat", headers=headers), 204)
+        assert_real(c.post(f"{PREFIX}/auth/logout", json={"refresh_token": tokens["refresh_token"]}, headers=headers), 204)
+>       assert_real(c.delete(f"{PREFIX}/users/me", headers=headers), 204)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/home/user/AI-DIARY/backend/tests/test_f003_flow.py:177: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:1311: in delete
+    return self.request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:518: in request
+    return super().request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:794: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:991: in send
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:985: in send
+    response.read()
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:891: in read
+    self._content = b"".join(self.iter_bytes())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:907: in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:962: in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:138: in __iter__
+    yield from self._stream
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:384: in iter_body
+    exit_stack.close()
+/usr/local/lib/python3.13/contextlib.py:627: in close
+    self.__exit__(None, None, None)
+/usr/local/lib/python3.13/contextlib.py:619: in __exit__
+    raise exc
+/usr/local/lib/python3.13/contextlib.py:604: in __exit__
+    if cb(*exc_details):
+       ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:399: in close_app
+    raise exception
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:366: in run_app
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/applications.py:1222: in __call__
+    await super().__call__(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py:164: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py:697: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:2969: in app
+    await route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1926: in handle
+    await self.original_router.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:3055: in handle
+    await included_router._handle_selected(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1955: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1379: in handle
+    await effective_context.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:179: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:165: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:769: in app
+    raw_response = await run_endpoint_function(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:390: in run_endpoint_function
+    return await run_in_threadpool(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py:34: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:251: in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+/home/user/AI-DIARY/backend/app/routers/account.py:49: in delete_me
+    db.delete(user)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = AsyncCollection(AsyncDatabase(AsyncMongoClient(host=['127.0.0.1:27017'], document_class=dict, tz_aware=True, connect=T...erverselectiontimeoutms=2000, connecttimeoutms=2000, appname='timeroom'), 'timeroom_test_aa8b338a_e39bd6c1'), 'delete')
+args = ({'_id': ObjectId('6b2a9958000becc1cf7073c9'), 'email': 'real@example.com', 'password_hash': '$argon2id$v=19$m=65536,t=3,p=4$Qm9lmiIlQjEsnxdsxXOn7g$Vtb7HUSwlxcssuN2lLC1mfeCSu1Z7NZXtB5QTj5HbVU', 'nickname': '하루', ...},)
+kwargs = {}
+
+    def __call__(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise an error so that some API misusages are easier to debug."""
+        if "." not in self._name:
+>           raise TypeError(
+                f"'{type(self).__name__}' object is not callable. If you "
+                "meant to call the '%s' method on an 'AsyncDatabase' "
+                "object it is failing because no such method "
+                "exists." % self._name
+            )
+E           TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py:414: TypeError
+------------------------------ Captured log call -------------------------------
+ERROR    app.errors:errors.py:76 처리되지 않은 오류: DELETE /api/v1/users/me
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py", line 697, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 2969, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1926, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 3055, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1955, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1379, in handle
+    await effective_context.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 179, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 165, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 769, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 390, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    return function(**arguments)
+  File "/home/user/AI-DIARY/backend/app/routers/account.py", line 49, in delete_me
+    db.delete(user)
+    ~~~~~~~~~^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py", line 414, in __call__
+    raise TypeError(
+    ...<4 lines>...
+    )
+TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+_____________ test_ac_007_mock_response_contract[DELETE /users/me] _____________
+
+make_client = <function make_client.<locals>._make at 0x7f99c3ada660>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCJ0eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzk3OTUzODE4LCJleHAiOjE3OTc5NTU2MTh9.fzKegnzTIQwICjhG81HnuxZMM5aSnSFrBHUbxboXlQM'}
+make_survey_room = <function make_survey_room.<locals>._make at 0x7f99c3adbe20>
+login_tokens = <function login_tokens.<locals>._login at 0x7f99c3adb880>
+valid_survey_answers = <function survey_answers at 0x7f9a07b6b600>
+method = 'DELETE', oapi_path = '/users/me', real_path = '/users/me', kwargs = {}
+status = 204, kind = 'empty'
+
+    @pytest.mark.parametrize(
+        "method,oapi_path,real_path,kwargs,status,kind",
+        CASES,
+        ids=[f"{c[0]} {c[1]}" for c in CASES],
+    )
+    def test_ac_007_mock_response_contract(
+        make_client, auth_headers, make_survey_room, login_tokens, valid_survey_answers,
+        method, oapi_path, real_path, kwargs, status, kind
+    ):
+        client = make_client()
+        spec = client.get("/openapi.json").json()
+        op = _operation(spec, method, PREFIX + oapi_path)
+    
+        # 2단계 준비 데이터: 설문 방을 만들고, 실제 refresh 토큰·올바른 설문 답을 쓴다
+        room_id = make_survey_room(client, auth_headers)
+        if kwargs == REFRESH:
+            kwargs = {"json": {"refresh_token": login_tokens(client)["refresh_token"]}}
+        elif kwargs == SURVEY:
+            kwargs = {"json": {"answers": valid_survey_answers(client)}}
+        if oapi_path == "/rooms/{id}/build":
+            _set_room_status(client, room_id, "failed")
+    
+>       res = client.request(method, PREFIX + real_path.format(room_id=room_id), headers=auth_headers, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/home/user/AI-DIARY/backend/tests/test_mock_api.py:317: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:518: in request
+    return super().request(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:794: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:991: in send
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:985: in send
+    response.read()
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:891: in read
+    self._content = b"".join(self.iter_bytes())
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:907: in iter_bytes
+    for raw_bytes in self.iter_raw():
+                     ^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_models.py:962: in iter_raw
+    for raw_stream_bytes in self.stream:
+                            ^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/httpx2/_client.py:138: in __iter__
+    yield from self._stream
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:384: in iter_body
+    exit_stack.close()
+/usr/local/lib/python3.13/contextlib.py:627: in close
+    self.__exit__(None, None, None)
+/usr/local/lib/python3.13/contextlib.py:619: in __exit__
+    raise exc
+/usr/local/lib/python3.13/contextlib.py:604: in __exit__
+    if cb(*exc_details):
+       ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:399: in close_app
+    raise exception
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/testclient.py:366: in run_app
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/applications.py:1222: in __call__
+    await super().__call__(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py:164: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py:80: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py:697: in __call__
+    await self.middleware_stack(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:2969: in app
+    await route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1926: in handle
+    await self.original_router.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:3055: in handle
+    await included_router._handle_selected(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1955: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:1379: in handle
+    await effective_context.app(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:179: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:165: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:769: in app
+    raw_response = await run_endpoint_function(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py:390: in run_endpoint_function
+    return await run_in_threadpool(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py:34: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py:251: in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+/home/user/AI-DIARY/backend/app/routers/account.py:49: in delete_me
+    db.delete(user)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = AsyncCollection(AsyncDatabase(AsyncMongoClient(host=['127.0.0.1:27017'], document_class=dict, tz_aware=True, connect=T...erverselectiontimeoutms=2000, connecttimeoutms=2000, appname='timeroom'), 'timeroom_test_aa8b338a_c9f679cc'), 'delete')
+args = ({'_id': ObjectId('000000000000000000000001'), 'created_at': datetime.datetime(2026, 12, 22, 15, 36, 58, tzinfo=datetime.timezone.utc), 'email': 'a@example.com', 'nickname': '하루', ...},)
+kwargs = {}
+
+    def __call__(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise an error so that some API misusages are easier to debug."""
+        if "." not in self._name:
+>           raise TypeError(
+                f"'{type(self).__name__}' object is not callable. If you "
+                "meant to call the '%s' method on an 'AsyncDatabase' "
+                "object it is failing because no such method "
+                "exists." % self._name
+            )
+E           TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+
+/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py:414: TypeError
+------------------------------ Captured log call -------------------------------
+ERROR    app.errors:errors.py:76 처리되지 않은 오류: DELETE /api/v1/users/me
+Traceback (most recent call last):
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/routing.py", line 697, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 2969, in app
+    await route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1926, in handle
+    await self.original_router.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 3055, in handle
+    await included_router._handle_selected(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1955, in _handle_selected
+    await original_route.handle(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 1379, in handle
+    await effective_context.app(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 179, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 165, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 769, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/routing.py", line 390, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/anyio/_backends/_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/fastapi/telemetry/_api.py", line 251, in _run_sync_endpoint
+    return function(**arguments)
+  File "/home/user/AI-DIARY/backend/app/routers/account.py", line 49, in delete_me
+    db.delete(user)
+    ~~~~~~~~~^^^^^^
+  File "/tmp/claude-0/s/791520731820/scratchpad/venv/lib/python3.13/site-packages/pymongo/asynchronous/collection.py", line 414, in __call__
+    raise TypeError(
+    ...<4 lines>...
+    )
+TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+=========================== short test summary info ============================
+FAILED backend/tests/test_errors_auth.py::test_ac_005_protected_accepts_bearer[DELETE /api/v1/users/me] - TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+FAILED backend/tests/test_f003_auth.py::test_ac_010_delete_me_removes_all_documents - TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+FAILED backend/tests/test_f003_auth.py::test_ac_011_delete_failure_rolls_back - ModuleNotFoundError: No module named 'app.services.users'
+FAILED backend/tests/test_f003_auth.py::test_ac_016_old_tokens_rejected_after_delete - TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+FAILED backend/tests/test_f003_auth.py::test_ac_016_can_signup_again_after_delete - TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+FAILED backend/tests/test_f003_db.py::test_ac_001_requirements_use_pymongo - AssertionError: requirements.txt에 sqlalchemy가 남아 있음
+assert 'sqlalchemy' not in {'alembic', 'argon2-cffi', 'cryptography', 'fastapi', 'openai', 'pydantic', ...}
+FAILED backend/tests/test_f003_db.py::test_ac_001_alembic_files_removed - AssertionError: backend/alembic/ 폴더가 남아 있음
+assert not True
+ +  where True = exists()
+ +    where exists = (PosixPath('/home/user/AI-DIARY/backend') / 'alembic').exists
+FAILED backend/tests/test_f003_db.py::test_ac_001_no_forbidden_imports - AssertionError: 금지된 패키지를 import하는 파일: app/models/__init__.py: ['sqlalchemy'], app/routers/account.py: ['sqlalchemy']
+assert ["app/models/...sqlalchemy']"] == []
+  
+  Left contains 2 more items, first extra item: "app/models/__init__.py: ['sqlalchemy']"
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - []
+  + [
+  +     "app/models/__init__.py: ['sqlalchemy']",
+  +     "app/routers/account.py: ['sqlalchemy']",
+  + ]
+FAILED backend/tests/test_f003_flow.py::test_ac_016_real_paths_have_no_mock_header - TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+FAILED backend/tests/test_mock_api.py::test_ac_007_mock_response_contract[DELETE /users/me] - TypeError: 'AsyncCollection' object is not callable. If you meant to call the 'delete' method on an 'AsyncDatabase' object it is failing because no such method exists.
+10 failed, 353 passed in 95.55s (0:01:35)
+
+--- stderr ---
