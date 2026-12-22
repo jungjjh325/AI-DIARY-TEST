@@ -1,4 +1,5 @@
 """앱 팩토리."""
+import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -52,6 +53,8 @@ def create_app(
 ) -> FastAPI:
     """llm·clock은 테스트에서 가짜 LLM과 고정 시각을 넣을 때 쓴다."""
     settings = settings or get_settings()
+    # pymongo DEBUG 명령 로그에는 문서 내용(설문 답·대화·토큰 해시)이 담기므로 끈다
+    logging.getLogger("pymongo").setLevel(logging.WARNING)
     app = FastAPI(title="TimeRoom API", version="0.1.0", description=DESCRIPTION, lifespan=lifespan)
     app.state.settings = settings
     app.state.llm = llm or make_llm(settings)

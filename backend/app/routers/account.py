@@ -2,6 +2,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from pymongo.asynchronous.database import AsyncDatabase
 from sqlalchemy.orm import Session
 
 from app import schemas as s
@@ -15,10 +16,10 @@ protected = APIRouter()
 
 
 @public.post("/auth/signup", response_model=s.TokenPair, status_code=201, tags=["auth"])
-def signup(body: s.SignupIn, db: Session = Depends(get_db), settings=Depends(get_settings_dep),
-           now: datetime = Depends(get_now)):
+async def signup(body: s.SignupIn, db: AsyncDatabase = Depends(get_db), settings=Depends(get_settings_dep),
+                 now: datetime = Depends(get_now)):
     """가입하고 바로 로그인 토큰을 받는다. 이메일 중복은 409 EMAIL_TAKEN."""
-    return auth.signup(db, body, settings, now)
+    return await auth.signup(db, body, settings, now)
 
 
 @public.post("/auth/login", response_model=s.TokenPair, tags=["auth"])

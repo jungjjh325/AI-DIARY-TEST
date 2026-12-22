@@ -6,11 +6,16 @@ from datetime import UTC, datetime, timedelta
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from bson import ObjectId
+from pymongo.asynchronous.client_session import AsyncClientSession
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import DuplicateKeyError
 from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app import schemas as s
+from app.db import REFRESH_TOKENS, USERS, run_transaction
 from app.errors import AppError
 from app.models import RefreshToken, User
 
@@ -51,7 +56,7 @@ def _secret(settings) -> str:
     return settings.JWT_SECRET
 
 
-def create_access_token(user_id: int, settings, now: datetime) -> str:
+def create_access_token(user_id: str, settings, now: datetime) -> str:
     issued = int(now.timestamp())
     payload = {
         "sub": str(user_id),
@@ -94,20 +99,24 @@ def _hash_refresh(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def user_out(user: User) -> s.User:
-    return s.User(id=user.id, email=user.email, nickname=user.nickname, created_at=from_db_time(user.created_at))
+def user_out(user: dict) -> s.User:
+    return s.User(id=str(user["_id"]), email=user.get("email"), nickname=user["nickname"],
+                  created_at=from_db_time(user["created_at"]))
 
 
-def issue_tokens(db: Session, user: User, settings, now: datetime) -> s.TokenPair:
-    """access + refresh 토큰을 새로 발급한다. 커밋은 호출하는 쪽에서 한다."""
+async def issue_tokens(db: AsyncDatabase, user: dict, settings, now: datetime, *,
+                       session: AsyncClientSession | None = None) -> s.TokenPair:
+    """access + refresh 토큰을 새로 발급한다. refresh 토큰은 해시만 저장한다(트랜잭션은 호출하는 쪽)."""
     raw = secrets.token_urlsafe(48)
-    db.add(RefreshToken(
-        user_id=user.id,
-        token_hash=_hash_refresh(raw),
-        expires_at=to_db_time(now + timedelta(days=settings.REFRESH_TOKEN_DAYS)),
-    ))
+    await db[REFRESH_TOKENS].insert_one({
+        "_id": ObjectId(),
+        "user_id": user["_id"],
+        "token_hash": _hash_refresh(raw),
+        "expires_at": now + timedelta(days=settings.REFRESH_TOKEN_DAYS),
+        "revoked_at": None,
+    }, session=session)
     return s.TokenPair(
-        access_token=create_access_token(user.id, settings, now),
+        access_token=create_access_token(str(user["_id"]), settings, now),
         refresh_token=raw,
         user=user_out(user),
     )
@@ -150,21 +159,32 @@ def revoke_refresh(db: Session, user: User, raw_refresh: str, now: datetime) -> 
 
 # ----- 가입·로그인 -----
 
-def signup(db: Session, body: s.SignupIn, settings, now: datetime) -> s.TokenPair:
+def _email_taken() -> AppError:
+    return AppError(409, "EMAIL_TAKEN", "이미 가입한 이메일입니다.")
+
+
+async def signup(db: AsyncDatabase, body: s.SignupIn, settings, now: datetime) -> s.TokenPair:
+    """사용자와 refresh 토큰을 한 트랜잭션으로 만든다. 같은 이메일은 고유 인덱스가 막는다(409)."""
     email = body.email.strip().lower()
-    if db.scalar(select(User.id).where(User.email == email)) is not None:
-        raise AppError(409, "EMAIL_TAKEN", "이미 가입한 이메일입니다.")
-    user = User(email=email, password_hash=hash_password(body.password), nickname=body.nickname.strip(),
-                created_at=to_db_time(now))
-    db.add(user)
+    nickname = body.nickname.strip()
+    # argon2 해시는 무거우므로 트랜잭션 밖, 스레드풀에서 먼저 끝낸다
+    password_hash = await run_in_threadpool(hash_password, body.password)
+    if await db[USERS].find_one({"email": email}, {"_id": 1}) is not None:
+        raise _email_taken()
+
+    async def _txn(session: AsyncClientSession) -> s.TokenPair:
+        # 재시도될 수 있으므로 ObjectId는 시도마다 새로 만든다
+        user = {"_id": ObjectId(), "email": email, "password_hash": password_hash, "nickname": nickname,
+                "created_at": now, "rev": 0}
+        await db[USERS].insert_one(user, session=session)
+        return await issue_tokens(db, user, settings, now, session=session)
+
     try:
-        db.flush()
-    except IntegrityError:  # 같은 이메일 가입이 동시에 들어온 경우
-        db.rollback()
-        raise AppError(409, "EMAIL_TAKEN", "이미 가입한 이메일입니다.") from None
-    pair = issue_tokens(db, user, settings, now)
-    db.commit()
-    return pair
+        return await run_transaction(db, _txn)
+    except DuplicateKeyError as exc:
+        if (exc.details or {}).get("keyPattern") == {"email": 1}:  # 같은 이메일 가입이 동시에 들어온 경우
+            raise _email_taken() from None
+        raise
 
 
 def login(db: Session, body: s.LoginIn, settings, now: datetime) -> s.TokenPair:

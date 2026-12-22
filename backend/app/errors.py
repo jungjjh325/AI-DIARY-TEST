@@ -7,6 +7,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pymongo.errors import PyMongoError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,15 @@ async def _validation_error(request: Request, exc: RequestValidationError):
     return error_response(422, "VALIDATION_ERROR", f"입력값이 올바르지 않습니다: {', '.join(fields)}")
 
 
+async def _mongo_error(request: Request, exc: PyMongoError):
+    """MongoDB 오류. 예외 내용(중복 키 값 등)·traceback은 남기지 않고 종류와 요청 경로만 기록한다.
+
+    전용 처리기로 등록해야 Starlette가 예외를 다시 던지지 않아 Uvicorn이 traceback을 남기지 않는다.
+    """
+    logger.error("MongoDB 오류(%s): %s %s", type(exc).__name__, request.method, request.url.path)
+    return error_response(500, "INTERNAL_ERROR", "서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.")
+
+
 async def _unhandled_error(request: Request, exc: Exception):
     logger.exception("처리되지 않은 오류: %s %s", request.method, request.url.path)
     return error_response(500, "INTERNAL_ERROR", "서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.")
@@ -71,4 +81,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(PyMongoError, _mongo_error)
     app.add_exception_handler(Exception, _unhandled_error)
