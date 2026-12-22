@@ -21,13 +21,6 @@ _DUMMY_HASH = _hasher.hash("timeroom-dummy-password")  # 없는 이메일도 같
 ALGORITHM = "HS256"
 
 
-def to_db_time(dt: datetime) -> datetime:
-    """DB에는 UTC 기준 naive datetime으로 저장한다."""
-    if dt.tzinfo is not None:
-        dt = dt.astimezone(UTC).replace(tzinfo=None)
-    return dt
-
-
 def from_db_time(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
 
@@ -76,21 +69,21 @@ def decode_access_payload(token: str, settings, now: datetime) -> tuple[str, int
     try:
         payload = jwt.decode(
             token, _secret(settings), algorithms=[ALGORITHM],
-            options={"verify_exp": False, "verify_iat": False, "require": ["sub", "exp", "type"]},
+            options={"verify_exp": False, "verify_iat": False, "require": ["sub", "exp", "iat", "type"]},
         )
     except jwt.PyJWTError:
         raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.") from None
     if payload.get("type") != "access":
         raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
-    if now.timestamp() >= float(payload["exp"]):
+    exp, iat = payload["exp"], payload["iat"]
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (exp, iat)):
+        raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
+    if now.timestamp() >= float(exp):
         raise AppError(401, "TOKEN_EXPIRED", "로그인이 만료되었습니다. 토큰을 갱신해 주세요.")
     sub = payload["sub"]
     if parse_object_id(sub) is None:  # 사용자 ID는 24자 hex 문자열이어야 한다
         raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
-    try:
-        return sub, int(payload.get("iat", 0))
-    except (TypeError, ValueError):
-        raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.") from None
+    return sub, int(iat)
 
 
 # ----- refresh 토큰 -----

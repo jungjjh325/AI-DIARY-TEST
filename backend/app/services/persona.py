@@ -105,6 +105,9 @@ async def _load_prompt_input(db: AsyncDatabase, room_id: ObjectId, build_id: Obj
         return None
     if room["kind"] == "survey":
         survey = await db[SURVEYS].find_one({"user_id": room["user_id"]})
+        # 재제출은 설문과 build_id를 한 트랜잭션에서 바꾼다. 읽는 사이 바뀌었으면 이 작업은 이미 무효다
+        if await db[ROOMS].count_documents({"_id": room_id, "status": "building", "build_id": build_id}) != 1:
+            return None
         if survey is None:
             return ("error", None, None)
         prompt = survey_prompt(survey["answers"], meta_values.SURVEY_QUESTIONS, room["period_start"])

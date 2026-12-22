@@ -16,7 +16,6 @@ from fastapi import Request
 from pymongo import ASCENDING, AsyncMongoClient
 from pymongo.asynchronous.client_session import AsyncClientSession
 from pymongo.asynchronous.database import AsyncDatabase
-from pymongo.errors import PyMongoError
 
 from app.errors import AppError
 
@@ -109,10 +108,11 @@ def redact_uri(uri: str) -> str:
         return _REDACTED
 
 
-async def _try_ensure_indexes(app) -> bool:
+async def try_ensure_indexes(app) -> bool:
+    """인덱스를 만들어 본다. 실패하면 경고만 남기고 False (어떤 예외든 앱을 멈추지 않는다)."""
     try:
         await ensure_indexes(app.state.db)
-    except PyMongoError as exc:
+    except Exception as exc:
         # 예외 메시지에 URI가 담길 수 있으므로 종류와 가린 URI만 남긴다
         logger.warning("MongoDB 인덱스를 만들지 못했습니다(%s, %s)", type(exc).__name__,
                        redact_uri(app.state.settings.MONGODB_URI))
@@ -130,7 +130,7 @@ async def ensure_ready(app) -> bool:
     async with lock:
         if getattr(app.state, "indexes_ready", False):
             return True
-        app.state.indexes_ready = await _try_ensure_indexes(app)
+        app.state.indexes_ready = await try_ensure_indexes(app)
         return app.state.indexes_ready
 
 

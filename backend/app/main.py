@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.llm import LLMClient, make_llm
 from app.config import Settings, get_settings
-from app.db import _try_ensure_indexes, make_mongo_client
+from app.db import make_mongo_client, try_ensure_indexes
 from app.errors import register_error_handlers
 from app.routers import account, couple, diaries, health, meta, rooms
 
@@ -38,8 +38,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = app.state.settings
     app.state.mongo = make_mongo_client(settings)
     app.state.db = app.state.mongo[settings.MONGODB_DB]
-    app.state.indexes_ready = await _try_ensure_indexes(app)
     try:
+        app.state.indexes_ready = await try_ensure_indexes(app)
         yield
     finally:
         await app.state.mongo.close()
