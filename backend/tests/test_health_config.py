@@ -19,10 +19,9 @@ def test_ac_001_health_is_root_path(make_client):
 
 
 # AC-001 (실패 경로): DB에 연결할 수 없으면 ok가 아니라 503 degraded/error를 돌려준다 (design.md)
-def test_ac_001_health_db_unreachable(make_client, tmp_path):
-    # 존재하지 않는 디렉터리 안의 SQLite 파일은 열 수 없다
-    bad_url = f"sqlite:///{tmp_path / 'no_such_dir' / 'sub' / 'x.db'}"
-    client = make_client(DATABASE_URL=bad_url)
+def test_ac_001_health_db_unreachable(make_client):
+    # F-003: 닫힌 포트의 MongoDB에는 연결할 수 없다 (짧은 타임아웃)
+    client = make_client(MONGODB_URI="mongodb://127.0.0.1:1/?directConnection=true", MONGODB_TIMEOUT_MS=500)
     res = client.get("/health")
     assert res.status_code == 503
     assert res.json() == {"status": "degraded", "db": "error"}

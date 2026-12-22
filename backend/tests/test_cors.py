@@ -18,14 +18,18 @@ def _preflight(client, origin, path="/api/v1/rooms"):
 
 
 @pytest.fixture
-def env_client(monkeypatch, make_client, db_url):
-    """CORS_ORIGINS 환경변수로 만든 Settings로 앱을 만드는 팩토리 (.env는 읽지 않음)."""
+def env_client(monkeypatch, make_client, make_settings, test_db_name):
+    """CORS_ORIGINS 환경변수로 만든 Settings로 앱을 만드는 팩토리 (.env는 읽지 않음).
+
+    F-003: DB는 테스트 MongoDB의 임시 DB(test_db_name)를 쓴다 (기본 DB timeroom을 쓰면 격리가 깨진다).
+    """
 
     def _make(cors_env):
         from app.config import Settings
 
         monkeypatch.setenv("CORS_ORIGINS", cors_env)
-        settings = Settings(_env_file=None, DATABASE_URL=db_url)
+        base = make_settings()  # 테스트 MongoDB 연결 확인과 URI
+        settings = Settings(_env_file=None, MONGODB_URI=base.MONGODB_URI, MONGODB_DB=test_db_name)
         return make_client(settings)
 
     return _make

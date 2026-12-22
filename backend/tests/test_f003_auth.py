@@ -1,0 +1,645 @@
+"""F-003 인증·탈퇴: 사용자 ID(AC-006), refresh 해시·TTL 전 만료(AC-008), 교체·재사용·로그아웃(AC-009),
+탈퇴(AC-010), 탈퇴 롤백(AC-011), 로그 비밀값(AC-020), F-002 가입·로그인·토큰·탈퇴 동작(AC-016).
+
+앱은 conftest의 make_env(가짜 LLM·가변 시계·테스트 임시 DB)로 만든다.
+DB 확인은 동기 pymongo 클라이언트(mongo_db)로 하고, 앱의 AsyncMongoClient는 직접 쓰지 않는다.
+시계는 세션 시작 시각(FIXED_NOW)에서 시작하며, 만료 테스트는 앱 시계만 앞으로 돌린다.
+"""
+
+import hashlib
+import logging
+import re
+import uuid
+from datetime import timedelta
+
+import pytest
+
+PREFIX = "/api/v1"
+PASSWORD = "password123"
+OBJECT_ID_RE = re.compile(r"^[0-9a-f]{24}$")
+HANGUL_RE = re.compile(r"[가-힣]")
+USER_COLLECTIONS = ("users", "refresh_tokens", "surveys", "rooms", "personas", "chat_messages")
+
+
+# ---------------------------------------------------------------------------
+# 공용 도우미 (잠긴 명세 안에 두려고 파일마다 둔다)
+# ---------------------------------------------------------------------------
+
+def oid(value):
+    from bson import ObjectId
+
+    return ObjectId(value)
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def signup(client, email="me@example.com", password=PASSWORD, nickname="하루"):
+    res = client.post(f"{PREFIX}/auth/signup", json={"email": email, "password": password, "nickname": nickname})
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+def login(client, email="me@example.com", password=PASSWORD):
+    return client.post(f"{PREFIX}/auth/login", json={"email": email, "password": password})
+
+
+def refresh(client, token):
+    return client.post(f"{PREFIX}/auth/refresh", json={"refresh_token": token})
+
+
+def logout(client, access, refresh_token):
+    return client.post(f"{PREFIX}/auth/logout", json={"refresh_token": refresh_token}, headers=bearer(access))
+
+
+def make_answers(client, tag="A"):
+    """/meta의 모든 문항에 답한다. 선택형은 선택지 안의 값."""
+    res = client.get(f"{PREFIX}/meta")
+    assert res.status_code == 200, res.text
+    answers = {}
+    for i, q in enumerate(res.json()["survey_questions"]):
+        if q["kind"] == "choice":
+            answers[q["id"]] = q["choices"][0]
+        else:
+            answers[q["id"]] = f"{tag}-답변{i}: 요즘은 산책하고 빵 사 먹는 게 낙이야"
+    return answers
+
+
+def submit_survey(client, headers, answers):
+    res = client.put(f"{PREFIX}/survey", json={"answers": answers}, headers=headers)
+    assert res.status_code == 200, res.text
+    return res.json()["room_id"]
+
+
+def chat(client, headers, room_id, message, mood="평온"):
+    return client.post(f"{PREFIX}/rooms/{room_id}/chat", json={"message": message, "mood": mood}, headers=headers)
+
+
+def sha256_hex(raw):
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def assert_tokens(body, email, nickname):
+    assert isinstance(body.get("access_token"), str) and body["access_token"]
+    assert isinstance(body.get("refresh_token"), str) and body["refresh_token"]
+    assert body["access_token"] != body["refresh_token"]
+    user = body["user"]
+    assert isinstance(user["id"], str) and OBJECT_ID_RE.match(user["id"]), user["id"]
+    assert user["email"] == email
+    assert user["nickname"] == nickname
+
+
+def user_counts(db, user_id):
+    """그 사용자의 컬렉션별 문서 수. personas·chat_messages는 그 사용자의 방에 딸린 문서."""
+    uid = oid(user_id)
+    room_ids = [r["_id"] for r in db["rooms"].find({"user_id": uid}, {"_id": 1})]
+    return {
+        "users": db["users"].count_documents({"_id": uid}),
+        "refresh_tokens": db["refresh_tokens"].count_documents({"user_id": uid}),
+        "surveys": db["surveys"].count_documents({"user_id": uid}),
+        "rooms": len(room_ids),
+        "personas": db["personas"].count_documents({"room_id": {"$in": room_ids}}),
+        "chat_messages": db["chat_messages"].count_documents({"room_id": {"$in": room_ids}}),
+    }
+
+
+def user_with_chat(env, email, tag="A", turns=2):
+    """가입 → 설문 → 설문 방에서 turns턴 대화. (가입 응답, 헤더, room_id)"""
+    tokens = signup(env.client, email=email)
+    headers = bearer(tokens["access_token"])
+    room_id = submit_survey(env.client, headers, make_answers(env.client, tag))
+    for i in range(turns):
+        res = chat(env.client, headers, room_id, f"{tag} 질문 {i}")
+        assert res.status_code == 200, res.text
+    return tokens, headers, room_id
+
+
+# ---------------------------------------------------------------------------
+# AC-006
+# ---------------------------------------------------------------------------
+
+# AC-006: 가입 201·로그인 200의 user.id는 같은 24자 hex 문자열이고 users 문서 _id와 같다
+def test_ac_006_user_id_is_object_id_string(make_env, mongo_db):
+    env = make_env()
+    password = "Pw-원문노출금지-6006"
+    created = env.client.post(f"{PREFIX}/auth/signup",
+                              json={"email": "id@example.com", "password": password, "nickname": "하루"})
+    assert created.status_code == 201, created.text
+    logged = login(env.client, "id@example.com", password)
+    assert logged.status_code == 200, logged.text
+
+    user_id = created.json()["user"]["id"]
+    assert isinstance(user_id, str) and OBJECT_ID_RE.match(user_id), user_id
+    assert logged.json()["user"]["id"] == user_id
+
+    db = mongo_db()
+    doc = db["users"].find_one({"email": "id@example.com"})
+    assert doc is not None
+    assert str(doc["_id"]) == user_id
+    assert doc["password_hash"].startswith("$argon2")
+    # 비밀번호 원문은 DB 어디에도 없다
+    for name in db.list_collection_names():
+        for stored in db[name].find():
+            assert password not in repr(stored), f"{name} 컬렉션에 비밀번호 원문이 있음"
+
+
+# AC-006: access 토큰의 sub도 같은 hex 문자열이다
+def test_ac_006_access_token_subject_is_hex(make_env):
+    import jwt
+
+    env = make_env()
+    body = signup(env.client, email="sub@example.com")
+    payload = jwt.decode(body["access_token"], options={"verify_signature": False})
+    assert payload["sub"] == body["user"]["id"]
+    assert OBJECT_ID_RE.match(payload["sub"])
+
+
+# ---------------------------------------------------------------------------
+# AC-008
+# ---------------------------------------------------------------------------
+
+# AC-008: refresh_tokens 문서에는 토큰 원문이 없고 token_hash(sha256 hex)만 있다
+def test_ac_008_refresh_token_stored_as_hash(make_env, mongo_db):
+    env = make_env()
+    signup(env.client)
+    tokens = login(env.client).json()
+    raw = tokens["refresh_token"]
+    docs = list(mongo_db()["refresh_tokens"].find({"user_id": oid(tokens["user"]["id"])}))
+    assert len(docs) >= 2, "가입·로그인에서 만든 refresh 토큰 문서가 없음"
+    for doc in docs:
+        assert raw not in repr(doc)
+        assert re.fullmatch(r"[0-9a-f]{64}", doc["token_hash"]), doc["token_hash"]
+    assert sha256_hex(raw) in {d["token_hash"] for d in docs}
+
+
+
+
+# AC-008: TTL이 아직 안 지운(서버 기준 미래) 문서도 앱 시계 기준으로 만료됐으면 refresh는 401 INVALID_REFRESH_TOKEN
+def test_ac_008_expired_by_app_clock_rejected_before_ttl(make_env, mongo_db, check_error):
+    env = make_env()
+    start = env.clock()  # 세션 시작 시각(FIXED_NOW)
+    body = signup(env.client)
+    uid = oid(body["user"]["id"])
+    tokens = mongo_db()["refresh_tokens"]
+
+    expired_raw = f"expired-refresh-{uuid.uuid4().hex}"
+    fresh_raw = f"fresh-refresh-{uuid.uuid4().hex}"
+    # 서버 시각 기준으로는 둘 다 미래라 TTL이 지우지 않는다
+    tokens.insert_one({"user_id": uid, "token_hash": sha256_hex(expired_raw),
+                       "expires_at": start + timedelta(days=1), "revoked_at": None})
+    tokens.insert_one({"user_id": uid, "token_hash": sha256_hex(fresh_raw),
+                       "expires_at": start + timedelta(days=1, hours=1), "revoked_at": None})
+
+    env.clock.set(start + timedelta(days=1, seconds=1))  # 앱 기준으로는 첫 문서가 1초 전에 만료됨
+    assert tokens.count_documents({"token_hash": sha256_hex(expired_raw)}) == 1, "만료 문서가 이미 지워짐"
+
+    res = refresh(env.client, expired_raw)
+    assert res.status_code == 401, res.text
+    check_error(res.json(), "INVALID_REFRESH_TOKEN")
+
+    # 대조: 같은 방식으로 넣은, 앱 기준 아직 유효한 문서는 통과한다 (해시 방식이 맞는지 확인)
+    ok = refresh(env.client, fresh_raw)
+    assert ok.status_code == 200, ok.text
+
+
+# ---------------------------------------------------------------------------
+# AC-009
+# ---------------------------------------------------------------------------
+
+# AC-009: refresh 교체 200 → 같은 토큰 재사용 401 → 로그아웃 204 → 로그아웃한 토큰 401, 두 문서에 revoked_at이 있다
+def test_ac_009_rotate_reuse_logout(make_env, mongo_db, check_error):
+    env = make_env()
+    signup(env.client, email="me@example.com", nickname="하루")
+    old = login(env.client).json()
+
+    first = refresh(env.client, old["refresh_token"])
+    assert first.status_code == 200, first.text
+    new = first.json()
+    assert_tokens(new, "me@example.com", "하루")
+    assert new["refresh_token"] != old["refresh_token"]
+
+    second = refresh(env.client, old["refresh_token"])
+    assert second.status_code == 401
+    check_error(second.json(), "INVALID_REFRESH_TOKEN")
+
+    out = logout(env.client, new["access_token"], new["refresh_token"])
+    assert out.status_code == 204, out.text
+
+    after = refresh(env.client, new["refresh_token"])
+    assert after.status_code == 401
+    check_error(after.json(), "INVALID_REFRESH_TOKEN")
+
+    tokens = mongo_db()["refresh_tokens"]
+    used = tokens.find_one({"token_hash": sha256_hex(old["refresh_token"])})
+    logged_out = tokens.find_one({"token_hash": sha256_hex(new["refresh_token"])})
+    assert used is not None and used["revoked_at"] is not None
+    assert logged_out is not None and logged_out["revoked_at"] is not None
+
+
+# AC-009 (실패 경로): 재사용 거부·로그아웃 뒤에도 그 사용자의 다른 세션 토큰은 그대로 쓸 수 있다
+def test_ac_009_other_session_unaffected(make_env, mongo_db):
+    env = make_env()
+    signup(env.client)
+    s1 = login(env.client).json()
+    s2 = login(env.client).json()
+    assert logout(env.client, s1["access_token"], s1["refresh_token"]).status_code == 204
+    assert refresh(env.client, s1["refresh_token"]).status_code == 401
+    assert refresh(env.client, s2["refresh_token"]).status_code == 200
+    doc = mongo_db()["refresh_tokens"].find_one({"token_hash": sha256_hex(s2["refresh_token"])})
+    assert doc is not None and doc["revoked_at"] is not None  # 쓴 토큰은 교체되며 폐기된다
+
+
+# ---------------------------------------------------------------------------
+# AC-010
+# ---------------------------------------------------------------------------
+
+# AC-010: 탈퇴하면 204이고 A의 6개 컬렉션 문서가 0개, B의 문서는 그대로, A의 이전 access 토큰은 401
+def test_ac_010_delete_me_removes_all_documents(make_env, mongo_db, check_error):
+    env = make_env()
+    a_tokens, a_headers, _ = user_with_chat(env, "a-user@example.com", tag="A")
+    b_tokens, b_headers, b_room = user_with_chat(env, "b-user@example.com", tag="B")
+    login(env.client, "a-user@example.com")  # refresh 토큰 문서를 하나 더 만든다
+
+    db = mongo_db()
+    a_id, b_id = a_tokens["user"]["id"], b_tokens["user"]["id"]
+    a_before = user_counts(db, a_id)
+    b_before = user_counts(db, b_id)
+    # 테스트 자체 점검: 지우기 전에는 모든 컬렉션에 A의 문서가 있다
+    assert all(a_before[name] >= 1 for name in USER_COLLECTIONS), a_before
+    assert a_before["chat_messages"] == 4
+    assert a_before["refresh_tokens"] >= 2
+
+    res = env.client.delete(f"{PREFIX}/users/me", headers=a_headers)
+    assert res.status_code == 204, res.text
+
+    assert user_counts(db, a_id) == {name: 0 for name in USER_COLLECTIONS}
+    assert user_counts(db, b_id) == b_before
+    assert env.client.get(f"{PREFIX}/rooms/{b_room}", headers=b_headers).status_code == 200
+
+    old = env.client.get(f"{PREFIX}/rooms", headers=a_headers)
+    assert old.status_code == 401
+    check_error(old.json(), "UNAUTHORIZED")
+
+
+# ---------------------------------------------------------------------------
+# AC-011
+# ---------------------------------------------------------------------------
+
+# AC-011: 탈퇴 중 마지막 삭제 단계(users)에서 예외가 나면 오류 응답이고 어떤 문서도 지워지지 않는다
+def test_ac_011_delete_failure_rolls_back(monkeypatch, make_env, mongo_db):
+    import app.services.users as users_module
+
+    env = make_env(raise_server_exceptions=False)
+    tokens, headers, room_id = user_with_chat(env, "rollback@example.com")
+    db = mongo_db()
+    user_id = tokens["user"]["id"]
+    before = user_counts(db, user_id)
+    assert all(before[name] >= 1 for name in USER_COLLECTIONS), before
+
+    original = users_module._delete_step
+    steps = []
+
+    async def failing(*args, **kwargs):
+        collection = kwargs["collection"] if "collection" in kwargs else args[2]
+        steps.append(collection)
+        if collection == "users":
+            raise RuntimeError("테스트: 마지막 삭제 단계 실패")
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(users_module, "_delete_step", failing)
+    res = env.client.delete(f"{PREFIX}/users/me", headers=headers)
+    assert res.status_code != 204
+    assert 500 <= res.status_code < 600, res.text
+    body = res.json()
+    assert set(body) == {"error"}, body
+    assert isinstance(body["error"].get("code"), str) and body["error"]["code"]
+    assert HANGUL_RE.search(body["error"].get("message", ""))
+    assert "users" in steps, "삭제 단계가 users까지 가지 않음"
+    assert steps.index("users") > 0, "users보다 먼저 지우는 단계가 없음"
+
+    assert user_counts(db, user_id) == before
+    monkeypatch.setattr(users_module, "_delete_step", original)
+    assert env.client.get(f"{PREFIX}/rooms/{room_id}", headers=headers).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# AC-020
+# ---------------------------------------------------------------------------
+
+def _uri_with_credentials(uri, user, password):
+    assert uri.startswith("mongodb://") and "@" not in uri, f"이 테스트는 계정 없는 테스트 URI를 전제로 한다: {uri!r}"
+    rest = uri[len("mongodb://"):]
+    rest += ("&" if "?" in rest else "?") + "authSource=admin"
+    return f"mongodb://{user}:{password}@{rest}"
+
+
+def _log_text(caplog):
+    return caplog.text + "\n" + "\n".join(r.getMessage() for r in caplog.records)
+
+
+# AC-020: DEBUG 로그에 비밀번호 원문·access·refresh 토큰·JWT_SECRET·MONGODB_URI 비밀번호가 없다
+def test_ac_020_secrets_not_logged(make_env, make_settings, mongo_db, caplog):
+    caplog.set_level(logging.DEBUG)
+    db = mongo_db()
+    mongo_user = f"tr_{uuid.uuid4().hex[:10]}"
+    mongo_password = f"MongoPw{uuid.uuid4().hex}"
+    db.client.admin.command("createUser", mongo_user, pwd=mongo_password,
+                            roles=[{"role": "readWrite", "db": db.name}])
+    try:
+        uri = _uri_with_credentials(make_settings().MONGODB_URI, mongo_user, mongo_password)
+        env = make_env(MONGODB_URI=uri)  # 앱 시작
+        password = "Pw-로그에남으면안됨-2020"
+        created = signup(env.client, email="log@example.com", password=password)
+        logged = login(env.client, "log@example.com", password)
+        assert logged.status_code == 200, logged.text
+        rotated = refresh(env.client, logged.json()["refresh_token"])
+        assert rotated.status_code == 200, rotated.text
+        r = rotated.json()
+        assert logout(env.client, r["access_token"], r["refresh_token"]).status_code == 204
+        health = env.client.get("/health")
+        assert health.status_code == 200, health.text
+        assert health.json() == {"status": "ok", "db": "ok"}
+
+        secrets = {
+            "비밀번호": password,
+            "JWT_SECRET": env.settings.JWT_SECRET,
+            "MongoDB 비밀번호": mongo_password,
+        }
+        for i, body in enumerate((created, logged.json(), r)):
+            secrets[f"access 토큰 {i}"] = body["access_token"]
+            secrets[f"refresh 토큰 {i}"] = body["refresh_token"]
+        text = _log_text(caplog)
+        leaked = [name for name, value in secrets.items() if value and value in text]
+        assert leaked == [], f"로그에 비밀값이 남음: {leaked}"
+    finally:
+        try:
+            db.client.admin.command("dropUser", mongo_user)
+        except Exception:  # 정리 실패가 결과를 가리지 않게 한다
+            pass
+
+
+# AC-020: 요청 처리 중 표식이 든 PyMongoError가 나면 500 INTERNAL_ERROR이고 로그에 표식과 traceback이 없다
+def test_ac_020_pymongo_error_not_logged(make_env, caplog, check_error):
+    from pymongo.errors import PyMongoError
+
+    from app.deps import get_current_user
+
+    caplog.set_level(logging.DEBUG)
+    marker = f"LEAK-MARKER-{uuid.uuid4().hex}"
+    env = make_env(raise_server_exceptions=False)
+
+    def broken_user():
+        raise PyMongoError(f'E11000 duplicate key error dup key: {{ email: "{marker}@example.com" }}')
+
+    env.app.dependency_overrides[get_current_user] = broken_user
+    res = env.client.get(f"{PREFIX}/rooms", headers=bearer("anything"))
+    assert res.status_code == 500, res.text
+    check_error(res.json(), "INTERNAL_ERROR")
+    assert marker not in res.text
+
+    text = _log_text(caplog)
+    assert marker not in text, "로그에 PyMongoError 메시지(표식)가 남음"
+    assert "Traceback" not in text
+    assert all(record.exc_info is None for record in caplog.records), "traceback(exc_info)이 기록됨"
+
+
+# ---------------------------------------------------------------------------
+# AC-016: F-002 가입·로그인·토큰 검증·refresh·로그아웃·탈퇴 동작이 MongoDB에서 그대로 통과한다
+# ---------------------------------------------------------------------------
+
+# AC-016: 가입하면 201과 토큰 쌍, 사용자 정보를 받고 access 토큰으로 바로 보호된 경로를 쓴다
+def test_ac_016_signup_returns_tokens_and_user(make_env):
+    env = make_env()
+    res = env.client.post(f"{PREFIX}/auth/signup",
+                          json={"email": "me@example.com", "password": PASSWORD, "nickname": "하루"})
+    assert res.status_code == 201, res.text
+    body = res.json()
+    assert_tokens(body, "me@example.com", "하루")
+    assert body["token_type"] == "bearer"
+    rooms = env.client.get(f"{PREFIX}/rooms", headers=bearer(body["access_token"]))
+    assert rooms.status_code == 200, rooms.text
+    assert rooms.json() == []
+
+
+# AC-016: users 문서에는 비밀번호 원문이 아니라 argon2 해시가 저장된다
+def test_ac_016_password_stored_as_argon2_hash(make_env, mongo_db):
+    from argon2 import PasswordHasher
+
+    env = make_env()
+    body = signup(env.client)
+    stored = mongo_db()["users"].find_one({"_id": oid(body["user"]["id"])})["password_hash"]
+    assert stored != PASSWORD and PASSWORD not in stored
+    assert stored.startswith("$argon2")
+    assert PasswordHasher().verify(stored, PASSWORD)
+
+
+# AC-016 (경계값): 비밀번호 정확히 8자는 가입된다
+def test_ac_016_password_exactly_8_chars_ok(make_env):
+    env = make_env()
+    body = signup(env.client, email="eight@example.com", password="abcd1234")
+    assert body["user"]["email"] == "eight@example.com"
+
+
+# AC-016 (실패 경로): 8자 미만 비밀번호·이메일 형식 오류는 422 VALIDATION_ERROR이고 사용자 문서가 생기지 않는다
+@pytest.mark.parametrize("email,password", [("short@example.com", "abc1234"), ("not-an-email", PASSWORD)],
+                         ids=["short-password", "bad-email"])
+def test_ac_016_signup_validation_error(make_env, mongo_db, check_error, email, password):
+    env = make_env()
+    users_before = mongo_db()["users"].count_documents({})
+    res = env.client.post(f"{PREFIX}/auth/signup", json={"email": email, "password": password, "nickname": "하루"})
+    assert res.status_code == 422
+    check_error(res.json(), "VALIDATION_ERROR")
+    assert mongo_db()["users"].count_documents({}) == users_before
+    # 거부된 요청이 아무것도 남기지 않았으므로 올바른 값으로는 바로 가입된다
+    fixed_email = email if "@" in email else "fixed@example.com"
+    signup(env.client, email=fixed_email, password=PASSWORD)
+    assert mongo_db()["users"].count_documents({}) == users_before + 1
+
+
+# AC-016 (실패 경로): 같은 이메일로 다시 가입하면 409 EMAIL_TAKEN, 사용자 문서는 1개, 기존 비밀번호 유지
+def test_ac_016_duplicate_email_rejected(make_env, mongo_db, check_error):
+    env = make_env()
+    signup(env.client, email="dup@example.com")
+    res = env.client.post(f"{PREFIX}/auth/signup",
+                          json={"email": "dup@example.com", "password": "other-pass-99", "nickname": "별"})
+    assert res.status_code == 409
+    check_error(res.json(), "EMAIL_TAKEN")
+    assert mongo_db()["users"].count_documents({"email": "dup@example.com"}) == 1
+    assert login(env.client, "dup@example.com", PASSWORD).status_code == 200
+    assert login(env.client, "dup@example.com", "other-pass-99").status_code == 401
+
+
+# AC-016: 다른 이메일은 가입되고 서로 다른 ID를 받는다
+def test_ac_016_different_email_ok(make_env):
+    env = make_env()
+    a = signup(env.client, email="a1@example.com")
+    b = signup(env.client, email="b1@example.com")
+    assert a["user"]["id"] != b["user"]["id"]
+
+
+# AC-016: 맞는 비밀번호로 로그인하면 200과 토큰, 가입 때와 같은 사용자 정보
+def test_ac_016_login_success(make_env):
+    env = make_env()
+    created = signup(env.client, email="me@example.com", nickname="하루")
+    res = login(env.client, "me@example.com", PASSWORD)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert_tokens(body, "me@example.com", "하루")
+    assert body["user"]["id"] == created["user"]["id"]
+    assert env.client.get(f"{PREFIX}/rooms", headers=bearer(body["access_token"])).status_code == 200
+
+
+# AC-016 (실패 경로): 틀린 비밀번호·가입하지 않은 이메일은 401 INVALID_CREDENTIALS
+@pytest.mark.parametrize("email,password", [("me@example.com", "wrong-password"), ("nobody@example.com", PASSWORD)],
+                         ids=["wrong-password", "unknown-email"])
+def test_ac_016_login_invalid_credentials(make_env, check_error, email, password):
+    env = make_env()
+    signup(env.client, email="me@example.com")
+    res = login(env.client, email, password)
+    assert res.status_code == 401
+    check_error(res.json(), "INVALID_CREDENTIALS")
+    assert "access_token" not in res.text
+
+
+# AC-016 (실패 경로): 위조·변조·JWT 아님·refresh 토큰·헤더 없음은 401 UNAUTHORIZED
+def test_ac_016_invalid_access_tokens_rejected(make_env, check_error):
+    import jwt
+
+    env = make_env()
+    tokens = signup(env.client)
+    now = int(env.clock().timestamp())
+    forged = jwt.encode({"sub": tokens["user"]["id"], "type": "access", "iat": now, "exp": now + 1800},
+                        "attacker-secret-0123456789abcdef-xyz", algorithm="HS256")
+    head, payload, sig = tokens["access_token"].split(".")
+    tampered = ".".join([head, payload, ("A" if sig[0] != "A" else "B") + sig[1:]])
+    for value in (forged, tampered, "test-token", tokens["refresh_token"]):
+        res = env.client.get(f"{PREFIX}/rooms", headers=bearer(value))
+        assert res.status_code == 401, value
+        check_error(res.json(), "UNAUTHORIZED")
+    res = env.client.get(f"{PREFIX}/rooms")
+    assert res.status_code == 401
+    check_error(res.json(), "UNAUTHORIZED")
+    assert env.client.get(f"{PREFIX}/rooms", headers=bearer(tokens["access_token"])).status_code == 200
+
+
+# AC-016 (실패 경로): sub가 ObjectId 형식이 아니거나 없는 사용자인 토큰은 401 UNAUTHORIZED
+def test_ac_016_token_with_bad_subject_rejected(make_env, check_error):
+    import jwt
+
+    from bson import ObjectId
+
+    env = make_env()
+    signup(env.client)
+    now = int(env.clock().timestamp())
+    for sub in ("123", "not-an-id", str(ObjectId())):
+        token = jwt.encode({"sub": sub, "type": "access", "iat": now, "exp": now + 1800},
+                           env.settings.JWT_SECRET, algorithm="HS256")
+        res = env.client.get(f"{PREFIX}/rooms", headers=bearer(token))
+        assert res.status_code == 401, (sub, res.text)
+        check_error(res.json(), "UNAUTHORIZED")
+
+
+# AC-016 (경계값): 발급 29분 뒤에는 통과하고, 31분 뒤(30분 만료)에는 401 TOKEN_EXPIRED
+def test_ac_016_access_token_expiry(make_env, check_error):
+    env = make_env()
+    token = signup(env.client)["access_token"]
+    env.clock.advance(minutes=29)
+    assert env.client.get(f"{PREFIX}/rooms", headers=bearer(token)).status_code == 200
+    env.clock.advance(minutes=2)
+    res = env.client.get(f"{PREFIX}/rooms", headers=bearer(token))
+    assert res.status_code == 401
+    check_error(res.json(), "TOKEN_EXPIRED")
+
+
+# AC-016: refresh로 새 토큰 쌍을 받고, 새 refresh 토큰은 한 번 더 쓸 수 있다
+def test_ac_016_refresh_rotates(make_env):
+    env = make_env()
+    signup(env.client, email="me@example.com", nickname="하루")
+    old = login(env.client).json()
+    first = refresh(env.client, old["refresh_token"])
+    assert first.status_code == 200, first.text
+    new = first.json()
+    assert_tokens(new, "me@example.com", "하루")
+    assert env.client.get(f"{PREFIX}/rooms", headers=bearer(new["access_token"])).status_code == 200
+    assert refresh(env.client, new["refresh_token"]).status_code == 200
+
+
+# AC-016 (실패 경로): 발급한 적 없는 refresh 토큰은 401 INVALID_REFRESH_TOKEN
+def test_ac_016_unknown_refresh_token(make_env, check_error):
+    env = make_env()
+    signup(env.client)
+    res = refresh(env.client, "never-issued-refresh-token")
+    assert res.status_code == 401
+    check_error(res.json(), "INVALID_REFRESH_TOKEN")
+
+
+# AC-016 (경계값): 14일이 조금 안 지난 refresh 토큰은 쓸 수 있고, 14일이 지나면 401 INVALID_REFRESH_TOKEN
+def test_ac_016_refresh_14_day_boundary(make_env, check_error):
+    env = make_env()
+    a = signup(env.client, email="r1@example.com")
+    b = signup(env.client, email="r2@example.com")
+    env.clock.advance(days=13, hours=23)
+    assert refresh(env.client, a["refresh_token"]).status_code == 200
+    env.clock.advance(hours=1, minutes=1)  # 발급 후 14일 1분
+    res = refresh(env.client, b["refresh_token"])
+    assert res.status_code == 401
+    check_error(res.json(), "INVALID_REFRESH_TOKEN")
+
+
+# AC-016: 로그아웃은 204(빈 본문), 이후 그 refresh 토큰은 401, 이미 무효인 토큰으로 다시 로그아웃해도 204
+def test_ac_016_logout_revokes_refresh(make_env, check_error):
+    env = make_env()
+    tokens = signup(env.client)
+    res = logout(env.client, tokens["access_token"], tokens["refresh_token"])
+    assert res.status_code == 204, res.text
+    assert res.content == b""
+    after = refresh(env.client, tokens["refresh_token"])
+    assert after.status_code == 401
+    check_error(after.json(), "INVALID_REFRESH_TOKEN")
+    assert logout(env.client, tokens["access_token"], tokens["refresh_token"]).status_code == 204
+
+
+# AC-016 (실패 경로): 남의 refresh 토큰을 보내도 폐기되지 않고, access 토큰 없는 로그아웃은 401
+def test_ac_016_logout_others_token_and_no_auth(make_env, check_error):
+    env = make_env()
+    a = signup(env.client, email="a2@example.com")
+    b = signup(env.client, email="b2@example.com")
+    assert logout(env.client, a["access_token"], b["refresh_token"]).status_code == 204
+    res = env.client.post(f"{PREFIX}/auth/logout", json={"refresh_token": a["refresh_token"]})
+    assert res.status_code == 401
+    check_error(res.json(), "UNAUTHORIZED")
+    assert refresh(env.client, b["refresh_token"]).status_code == 200
+    assert refresh(env.client, a["refresh_token"]).status_code == 200
+
+
+# AC-016 (실패 경로): 탈퇴 후 이전 access 토큰·refresh 토큰·로그인이 모두 거부된다
+def test_ac_016_old_tokens_rejected_after_delete(make_env, check_error):
+    env = make_env()
+    me = signup(env.client, email="me@example.com")
+    h = bearer(me["access_token"])
+    assert env.client.delete(f"{PREFIX}/users/me", headers=h).status_code == 204
+    res = env.client.get(f"{PREFIX}/rooms", headers=h)
+    assert res.status_code == 401
+    check_error(res.json(), "UNAUTHORIZED")
+    assert env.client.delete(f"{PREFIX}/users/me", headers=h).status_code == 401
+    r = refresh(env.client, me["refresh_token"])
+    assert r.status_code == 401
+    check_error(r.json(), "INVALID_REFRESH_TOKEN")
+    lg = login(env.client, "me@example.com")
+    assert lg.status_code == 401
+    check_error(lg.json(), "INVALID_CREDENTIALS")
+
+
+# AC-016: 탈퇴한 이메일로 다시 가입할 수 있고, 새 사용자는 다른 ID이며 예전 access 토큰으로는 들어갈 수 없다
+def test_ac_016_can_signup_again_after_delete(make_env, check_error):
+    env = make_env()
+    me = signup(env.client, email="me@example.com")
+    assert env.client.delete(f"{PREFIX}/users/me", headers=bearer(me["access_token"])).status_code == 204
+    again = signup(env.client, email="me@example.com")
+    assert again["user"]["email"] == "me@example.com"
+    assert again["user"]["id"] != me["user"]["id"]
+    res = env.client.get(f"{PREFIX}/rooms", headers=bearer(me["access_token"]))
+    assert res.status_code == 401
+    check_error(res.json(), "UNAUTHORIZED")
+

@@ -118,12 +118,21 @@ def _is_real(oapi_path):
 
 
 def _set_room_status(client, room_id, status):
-    """준비 데이터: 방 상태를 직접 바꾼다 (build 202는 ready·failed 방에서만 가능)."""
-    from app.models import Room
+    """준비 데이터: 방 상태를 직접 바꾼다 (build 202는 ready·failed 방에서만 가능).
 
-    with client.app.state.session_factory() as db:
-        db.get(Room, room_id).status = status
-        db.commit()
+    F-003: 앱 설정의 MongoDB URI·DB에 동기 MongoClient로 접속해 방 문서를 바꾼다.
+    """
+    from bson import ObjectId
+    from pymongo import MongoClient
+
+    settings = client.app.state.settings
+    mongo = MongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=3000)
+    try:
+        rooms = mongo[settings.MONGODB_DB]["rooms"]
+        result = rooms.update_one({"_id": ObjectId(room_id)}, {"$set": {"status": status}})
+        assert result.matched_count == 1, f"방 문서 없음: {room_id}"
+    finally:
+        mongo.close()
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -340,13 +349,19 @@ def test_ac_007_error_response_has_no_mock_header(make_client):
 
 
 # AC-007: 검증기 자체 점검 — 스키마를 어기는 본문은 거부한다
-def test_ac_007_validator_rejects_wrong_body(make_client):
+#         F-003: 방 id가 문자열 계약이 되었으므로, 유효한 방 응답에서 id만 정수로 바꿔 위반을 잡는지 본다
+def test_ac_007_validator_rejects_wrong_body(make_client, auth_headers, make_survey_room):
     client = make_client()
     spec = client.get("/openapi.json").json()
     op = _operation(spec, "GET", PREFIX + "/rooms/{id}")
     schema = _response_schema(spec, op, 200)
+    room_id = make_survey_room(client, auth_headers)
+    res = client.get(f"{PREFIX}/rooms/{room_id}", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    room = res.json()
+    validate(spec, schema, room)  # 유효한 응답은 통과한다
     with pytest.raises(AssertionError):
-        validate(spec, schema, {"id": "문자열"})
+        validate(spec, schema, dict(room, id=123))
 
 
 # ---------------------------------------------------------------------------

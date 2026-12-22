@@ -1,7 +1,7 @@
 """AC-003(404 공통 에러), AC-004(422 공통 에러), AC-005(Bearer 헤더 검사).
 
 2단계(F-002) 갱신: 인증이 실제 JWT 검증으로 바뀌었다.
-- auth_headers는 이제 고정 사용자(id=1)의 실제 토큰이다 (conftest).
+- auth_headers는 이제 고정 사용자의 실제 토큰이다 (conftest).
 - 형식만 맞는 'Bearer test-token'도 이제는 401이어야 하므로 거부 목록에 추가했다.
 - 실제 데이터가 필요한 경로(rooms/{id}, survey 등)는 설문을 먼저 내서 방을 만든 뒤 호출한다.
 - refresh는 실제 refresh 토큰으로, signup은 고정 사용자와 다른 이메일로 호출한다.
@@ -69,10 +69,12 @@ def test_ac_004_unknown_emotion(make_client, auth_headers, check_error):
 
 
 # AC-004: 대화 기분(mood)도 감정 목록 밖이면 422
-def test_ac_004_unknown_chat_mood(make_client, auth_headers, check_error):
+def test_ac_004_unknown_chat_mood(make_client, auth_headers, make_survey_room, check_error):
     client = make_client()
+    # F-003: ID 오류(404)와 본문 오류(422)가 섞이지 않게 실제로 있는 본인 방 ID로 호출한다
+    room_id = make_survey_room(client, auth_headers)
     res = client.post(
-        "/api/v1/rooms/1/chat", json={"message": "안녕", "mood": "신남"}, headers=auth_headers
+        f"/api/v1/rooms/{room_id}/chat", json={"message": "안녕", "mood": "신남"}, headers=auth_headers
     )
     assert res.status_code == 422
     check_error(res.json(), "VALIDATION_ERROR")
@@ -87,12 +89,12 @@ def test_ac_004_empty_content(make_client, auth_headers, check_error):
     check_error(res.json(), "VALIDATION_ERROR")
 
 
-# AC-004: 정수가 아닌 id 경로 변수는 422
+# AC-004: ObjectId 형식이 아닌 방 id 경로 변수는 없는 ID와 같은 404 NOT_FOUND (F-003에서 422 → 404로 바뀐 계약)
 def test_ac_004_non_integer_id(make_client, auth_headers, check_error):
     client = make_client()
     res = client.get("/api/v1/rooms/abc", headers=auth_headers)
-    assert res.status_code == 422
-    check_error(res.json(), "VALIDATION_ERROR")
+    assert res.status_code == 404
+    check_error(res.json(), "NOT_FOUND")
 
 
 # AC-004: 에러 메시지에 요청 본문(일기 내용)을 그대로 넣지 않는다
