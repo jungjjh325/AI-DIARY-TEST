@@ -11,7 +11,7 @@
 - 여러 컬렉션을 함께 바꾸는 작업(refresh 토큰 교체, 설문 재제출로 인격 교체와 대화 기록 삭제, 탈퇴)은 트랜잭션 안에서 처리한다.
 - 테스트는 `TEST_MONGODB_URI`가 가리키는 실제 MongoDB를 쓴다. 기본값은 설계에서 정하며 `mongodb://127.0.0.1:27017/?replicaSet=rs0` 같은 로컬 값이다. 테스트마다 이름이 겹치지 않는 임시 DB를 만들고 끝나면 지운다. MongoDB에 연결할 수 없으면 테스트를 건너뛰지 않고 실패시키며 이유를 한국어로 알린다.
 - 사용자 ID와 방 ID는 ObjectId를 24자 소문자 hex 문자열로 바꿔 쓴다. API 계약에서 `user.id`·`room_id`·`id`가 정수에서 문자열로 바뀐다. ObjectId 형식이 아닌 경로 ID는 없는 ID와 똑같이 404 `NOT_FOUND`로 처리한다.
-- users 문서는 1단계에서 기존 필드(`email`, `password_hash`, `nickname`, `created_at`)만 둔다. 지시서 §2의 `kakao_id`·`phone`·`phone_verified_at`는 2단계, `role`·`status`는 3단계(관리자)에서 추가한다. 이메일·비밀번호 가입과 로그인은 1단계에서 유지하고 2단계에서 카카오로 바꿀 때 없앤다.
+- users 문서는 1단계에서 기존 필드(`email`, `password_hash`, `nickname`, `created_at`)와 응답에 나오지 않는 내부 필드 `rev`만 둔다. 지시서 §2의 `kakao_id`·`phone`·`phone_verified_at`는 2단계, `role`·`status`는 3단계(관리자)에서 추가한다. 이메일·비밀번호 가입과 로그인은 1단계에서 유지하고 2단계에서 카카오로 바꿀 때 없앤다.
 - surveys·rooms·personas·chat_messages는 F-002(v2 지시서 §4)의 필드를 그대로 문서로 옮긴다. 시각은 UTC로 저장한다.
 - MySQL에 있던 데이터는 옮기지 않는다. 운영 데이터가 없으므로 새 DB에서 시작한다.
 - F-002에서 잠근 테스트(`test_f002_*.py`, `conftest.py`, `test_migrations.py`)는 SQLAlchemy를 직접 쓴다. 이 테스트들은 F-003 테스트로 다시 쓰되, 검증하는 동작은 그대로 두고 DB 접근만 MongoDB로 바꾼다. Alembic 마이그레이션 테스트는 인덱스 생성 테스트로 바꾼다.
@@ -103,7 +103,7 @@
 ### AC-015: 대화할 수 없는 경우 MongoDB에 기록이 남지 않는다
 - Given: `built`가 아닌 방, 다른 사용자의 방, LLM 호출이 실패하는 경우
 - When: 각각 `POST /api/v1/rooms/{id}/chat`을 보낸다
-- Then: 각각 409 `ROOM_NOT_READY`, 404 `NOT_FOUND`, 502 `LLM_ERROR`이고 chat_messages 문서 수가 호출 전과 같다
+- Then: 각각 409 `ROOM_NOT_READY`, 404 `NOT_FOUND`, 502 `LLM_ERROR`이고 chat_messages 문서 수가 호출 전과 같다. 또한 가짜 LLM이 답을 돌려주기 직전에 같은 방의 대화 기록을 지우면(`DELETE /rooms/{id}/chat`을 LLM 호출 안에서 실행하도록 한 가짜 LLM), 그 대화 요청은 409 `ROOM_NOT_READY`이고 초기화 뒤 chat_messages 문서가 0개다
 
 ### AC-016: F-002 완료 조건의 동작이 MongoDB에서 그대로 통과한다
 - Given: F-002 `spec.md`의 AC-001~AC-018과, 그 동작을 MongoDB 기반으로 다시 쓴 F-003 테스트
@@ -128,12 +128,12 @@
 ### AC-020: 비밀값과 토큰은 로그에 남지 않는다
 - Given: 로그를 모두 잡는 설정(DEBUG 수준)과 비밀번호가 들어간 `MONGODB_URI`
 - When: 앱 시작 → 가입 → 로그인 → refresh → 로그아웃 → `/health`를 차례로 호출한다
-- Then: 잡힌 로그 어디에도 비밀번호 원문, access 토큰, refresh 토큰, `JWT_SECRET` 값, `MONGODB_URI`의 비밀번호 부분이 없다
+- Then: 잡힌 로그 어디에도 비밀번호 원문, access 토큰, refresh 토큰, `JWT_SECRET` 값, `MONGODB_URI`의 비밀번호 부분이 없다. 또 요청 처리 중 메시지에 표식 문자열이 든 `PyMongoError`가 나도록 바꾼 경우, 응답은 500 `INTERNAL_ERROR`(공통 형식)이고 잡힌 로그에 그 표식 문자열과 traceback이 없다
 
 ### AC-021: 인덱스가 준비되기 전에는 DB를 쓰는 요청을 막고, 준비되면 풀린다
 - Given: 앱 시작 때 인덱스 생성이 실패하도록(`db.ensure_indexes`가 예외를 내게) 바꾼 앱
 - When: 인증 헤더와 함께 `PUT /api/v1/survey`, 인증 없이 `POST /api/v1/auth/signup`을 호출하고, 인덱스 생성이 다시 성공하도록 되돌린 뒤 같은 요청을 다시 보낸다
-- Then: 처음 두 요청은 503 `DB_UNAVAILABLE`(공통 에러 형식, 한국어 메시지)이고 surveys·users에 문서가 생기지 않는다. 되돌린 뒤의 요청은 정상 응답(설문 200, 가입 201)이고 그 시점에 AC-003의 인덱스가 모두 있다
+- Then: 처음 두 요청은 503 `DB_UNAVAILABLE`(공통 에러 형식, 한국어 메시지)이고, surveys 문서가 0개이며 가입하려던 이메일의 users 문서가 없다(`make_client`가 넣은 고정 사용자 수는 그대로). 되돌린 뒤의 요청은 정상 응답(설문 200, 가입 201)이고 그 시점에 AC-003의 인덱스가 모두 있다
 
 ### AC-022: 탈퇴가 끝난 사용자의 늦게 도착한 요청은 문서를 만들지 않는다
 - Given: 가입한 사용자 A, 그리고 인증 의존성(`get_current_user`)이 탈퇴 전에 읽어 둔 A의 사용자 문서를 그대로 돌려주도록 바꾼 앱(인증을 통과한 뒤 탈퇴가 끝난 상황을 흉내 냄)
