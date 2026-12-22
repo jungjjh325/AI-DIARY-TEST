@@ -1,6 +1,6 @@
 {
   "featureId": "F-003-mongodb-migration",
-  "phase": "tests_review",
+  "phase": "build",
   "blocked": null,
   "approvals": {
     "design": {
@@ -13,10 +13,19 @@
         ]
       }
     },
-    "tests": null
+    "tests": {
+      "at": "2026-12-22T15:20:37.376Z",
+      "by": "user",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
+    }
   },
   "build": {
-    "currentTask": null,
+    "currentTask": "T-001",
     "attempts": {},
     "completed": []
   },
@@ -64,6 +73,19 @@
       "to": "tests_review",
       "actor": "ai",
       "note": "advance (red 확인)"
+    },
+    {
+      "at": "2026-12-22T15:20:37.387Z",
+      "from": "tests_review",
+      "to": "build",
+      "actor": "user",
+      "note": "approve tests (테스트 잠금)",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
     }
   ]
 }

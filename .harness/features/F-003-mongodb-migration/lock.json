@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "approvedAt": "2026-12-22T15:20:37.376Z",
+  "algorithm": "sha256",
+  "files": {
+    "backend/tests/conftest.py": "c26b1099927e172e0282976759e64d0f346a6b4fcb3a4fd0c0473183f8a630ae",
+    "backend/tests/test_f003_auth.py": "68c7b688b46d981567bcd7834c0aec457b097409e6b6e46f0e79d6897c996996",
+    "backend/tests/test_f003_chat.py": "c84b51e2393d32d939d4699f7e3f12bb41479eaa164979645d333049c879a245",
+    "backend/tests/test_f003_db.py": "6c10f671f4ea664e1793fbec9320c4334842658d1ff2bd126391c662698c5eef",
+    "backend/tests/test_f003_flow.py": "5fe5ad36999c49da4f24965d820d6503ed0abb130e901a6c51ce5460f60a2c49",
+    "backend/tests/test_f003_survey.py": "151c361252695c390daa44e686bc674b8dfc07c4b714706fe5b3885d047883cc"
+  }
+}
