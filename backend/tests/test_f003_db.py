@@ -190,23 +190,31 @@ def test_ac_002_env_example_keys():
 
 
 def normalize_port(entry):
-    """compose ports 항목(짧은 형식 문자열·긴 형식 dict)을 (host_ip, published, target)으로 맞춘다.
+    """compose ports 항목(짧은 형식 문자열·긴 형식 dict)을 (host_ip, published, target, protocol)로 맞춘다.
 
-    host_ip가 비어 있으면 모든 주소에 연다는 뜻이다.
+    host_ip가 비어 있으면 모든 주소에 연다는 뜻이다. protocol을 적지 않으면 tcp다.
     """
     if isinstance(entry, dict):
-        return (str(entry.get("host_ip", "")), str(entry.get("published", "")), str(entry.get("target", "")))
-    value = str(entry).split("/", 1)[0]  # "/tcp" 같은 프로토콜 표기는 뗀다
+        return (str(entry.get("host_ip", "")), str(entry.get("published", "")), str(entry.get("target", "")),
+                str(entry.get("protocol", "tcp")).lower())
+    value, _, protocol = str(entry).partition("/")
+    protocol = (protocol or "tcp").lower()
     parts = value.rsplit(":", 2)
     if len(parts) == 3:
-        return tuple(parts)
+        return (*parts, protocol)
     if len(parts) == 2:
-        return ("", parts[0], parts[1])
-    return ("", "", parts[0])
+        return ("", parts[0], parts[1], protocol)
+    return ("", "", parts[0], protocol)
 
 
 def image_of(svc):
     return str((svc or {}).get("image", "")).lower()
+
+
+def is_mongo_image(image):
+    """레지스트리 경로·태그·다이제스트를 떼고 저장소 이름이 정확히 mongo인지 본다 (mongo-express 제외)."""
+    repository = image.split("@", 1)[0].rsplit("/", 1)[-1].split(":", 1)[0]
+    return repository == "mongo"
 
 
 def mongo_services(text):
@@ -218,7 +226,7 @@ def mongo_services(text):
 
     data = yaml.safe_load(text) or {}
     services = data.get("services") or {}
-    mongos = {name: svc for name, svc in services.items() if image_of(svc).startswith("mongo")}
+    mongos = {name: svc for name, svc in services.items() if is_mongo_image(image_of(svc))}
     return mongos, services
 
 
@@ -226,11 +234,19 @@ def mongo_services(text):
 #         그 서비스의 포트는 127.0.0.1:27017:27017 하나만 연다
 def test_ac_002_docker_compose_mongo_replica_set():
     # 정규화 자체 점검: 짧은 형식·긴 형식은 같은 값, 모든 주소에 여는 매핑은 구분된다
-    assert normalize_port("127.0.0.1:27017:27017") == ("127.0.0.1", "27017", "27017")
-    assert normalize_port({"target": 27017, "published": "27017", "host_ip": "127.0.0.1"}) == (
-        "127.0.0.1", "27017", "27017")
-    assert normalize_port("27017:27017") == ("", "27017", "27017")
-    assert normalize_port("0.0.0.0:27017:27017") == ("0.0.0.0", "27017", "27017")
+    ok = ("127.0.0.1", "27017", "27017", "tcp")
+    assert normalize_port("127.0.0.1:27017:27017") == ok
+    assert normalize_port("127.0.0.1:27017:27017/tcp") == ok
+    assert normalize_port({"target": 27017, "published": "27017", "host_ip": "127.0.0.1"}) == ok
+    assert normalize_port("27017:27017") == ("", "27017", "27017", "tcp")
+    assert normalize_port("0.0.0.0:27017:27017") == ("0.0.0.0", "27017", "27017", "tcp")
+    # UDP만 여는 매핑은 구분된다
+    assert normalize_port("127.0.0.1:27017:27017/udp") != ok
+    assert normalize_port({"target": 27017, "published": "27017", "host_ip": "127.0.0.1", "protocol": "udp"}) != ok
+    # 이미지 판별: 레지스트리를 적은 mongo는 맞고, mongo-express는 아니다
+    assert is_mongo_image("mongo:8.0") and is_mongo_image("docker.io/library/mongo:8.0")
+    assert is_mongo_image("mongo@sha256:abc")
+    assert not is_mongo_image("mongo-express:1") and not is_mongo_image("mongodb/mongodb-community-server:8.0")
 
     text = (BACKEND_DIR / "docker-compose.yml").read_text(encoding="utf-8")
     mongos, services = mongo_services(text)
@@ -241,7 +257,7 @@ def test_ac_002_docker_compose_mongo_replica_set():
     command_text = " ".join(map(str, command)) if isinstance(command, list) else str(command)
     assert "--replSet" in command_text, "MongoDB 서비스가 replica set 옵션으로 실행되지 않음"
     ports = [normalize_port(p) for p in svc.get("ports") or []]
-    assert ports == [("127.0.0.1", "27017", "27017")], ports
+    assert ports == [ok], ports
 
 
 # ---------------------------------------------------------------------------

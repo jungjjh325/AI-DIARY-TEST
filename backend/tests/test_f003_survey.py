@@ -344,7 +344,8 @@ def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
             except TimeoutError:
                 gate["timed_out"] = True
                 raise
-        return await original(*args, **kwargs)
+        # 요청 처리 자체도 앱 이벤트 루프 안에서 취소 가능한 제한을 둔다 (교착 시 요청이 끝나고 스레드도 정리된다)
+        return await asyncio.wait_for(original(*args, **kwargs), timeout=60)
 
     monkeypatch.setattr(survey_module, "submit_survey", synchronized)
     if getattr(account_module, "submit_survey", None) is original:  # from ... import submit_survey 방식도 막는다
@@ -360,9 +361,9 @@ def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
     pool = ThreadPoolExecutor(max_workers=2)
     try:
         futures = [pool.submit(submit, i) for i in range(2)]
-        results = [f.result(timeout=60) for f in futures]  # 요청 자체가 멈춰도 전체 시간을 제한한다
+        results = [f.result() for f in futures]  # 서비스 쪽 wait_for가 요청 시간을 제한한다
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        pool.shutdown(wait=True)  # 요청이 끝난 뒤에 fixture 정리가 시작되게 한다
 
     assert gate["entered"] == 2, f"설문 저장 서비스에 들어간 요청 수: {gate['entered']}"
     assert not gate["timed_out"], "두 요청이 동시에 서비스에 들어가지 않음"
