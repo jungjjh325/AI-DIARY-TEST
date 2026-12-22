@@ -16,18 +16,18 @@ test_files:
 - files: backend/app/db.py, backend/app/schemas/__init__.py, backend/app/mock.py
 - done_when: 위 AC의 테스트가 통과한다
 
-## T-003: 앱 lifespan(클라이언트 생성·인덱스·종료)과 /health ping
-- covers: AC-005, AC-018
-- files: backend/app/main.py, backend/app/routers/health.py
+## T-003: 앱 lifespan(클라이언트 생성·인덱스·종료), 인덱스 미준비 시 쓰기 차단, /health ping
+- covers: AC-005, AC-018, AC-021
+- files: backend/app/main.py, backend/app/routers/health.py, backend/app/db.py
 - done_when: 위 AC의 테스트가 통과한다
 
 ## T-004: 인증(가입·로그인·refresh 교체·로그아웃)과 현재 사용자 의존성
 - covers: AC-006, AC-008, AC-009, AC-020
-- files: backend/app/services/auth.py, backend/app/deps.py, backend/app/routers/account.py
+- files: backend/app/services/auth.py, backend/app/deps.py, backend/app/errors.py
 - done_when: 위 AC의 테스트가 통과한다
 
 ## T-005: 설문 저장·재제출 트랜잭션과 async 인격 생성
-- covers: AC-013
+- covers: AC-013, AC-022
 - files: backend/app/services/survey.py, backend/app/services/persona.py, backend/app/routers/account.py
 - done_when: 위 AC의 테스트가 통과한다
 
@@ -42,7 +42,7 @@ test_files:
 - done_when: 위 AC의 테스트가 통과한다
 
 ## T-008: SQLAlchemy 모델 제거와 의존성 정리, 전체 흐름 확인
-- covers: AC-001, AC-016, AC-017
+- covers: AC-016, AC-017
 - files: backend/requirements.txt, backend/app/models/__init__.py
 - done_when: 위 AC의 테스트가 통과한다
 

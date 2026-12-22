@@ -38,17 +38,17 @@
 ### AC-002: 설정은 MONGODB_URI·MONGODB_DB를 읽고 DATABASE_URL은 없다
 - Given: `app.config.Settings`
 - When: 환경변수 `MONGODB_URI`, `MONGODB_DB`를 주고 설정을 만든다. 환경변수를 주지 않고도 만든다
-- Then: 준 값이 그대로 들어가고, 주지 않으면 설계에서 정한 로컬 기본값이 들어간다. `Settings`에 `DATABASE_URL` 필드가 없다. `.env.example`에 `MONGODB_URI`·`MONGODB_DB`가 있고 `DATABASE_URL`은 없다. `docker-compose.yml`은 MySQL 대신 replica set 옵션(`--replSet`)으로 실행되는 MongoDB 서비스를 정의한다
+- Then: 준 값이 그대로 들어가고, 주지 않으면 설계에서 정한 로컬 기본값이 들어간다. `Settings`에 `DATABASE_URL` 필드가 없다. `.env.example`에 `MONGODB_URI`·`MONGODB_DB`가 있고 `DATABASE_URL`은 없다. `docker-compose.yml`은 MySQL 대신 replica set 옵션(`--replSet`)으로 실행되는 MongoDB 서비스를 정의하고, 포트는 `127.0.0.1`에만 연다(`127.0.0.1:27017:27017`)
 
 ### AC-003: 앱 시작 시 필요한 인덱스를 만들고 여러 번 실행해도 오류가 없다
 - Given: 비어 있는 임시 MongoDB DB
 - When: 인덱스 생성 함수를 두 번 연달아 실행한 뒤 각 컬렉션의 인덱스 목록을 조회한다
-- Then: 두 번 모두 오류가 없고, 다음 인덱스가 있다: `users.email` 고유, `refresh_tokens.token_hash` 고유, `refresh_tokens.expires_at` TTL(`expireAfterSeconds` 0), `surveys.user_id` 고유, `rooms`의 `(user_id, kind, seq)` 고유. `phone_verifications`·`sms_send_logs` 컬렉션의 인덱스는 만들지 않는다
+- Then: 두 번 모두 오류가 없고, 다음 인덱스가 있다: `users.email` 부분 고유(`unique=True`, `partialFilterExpression={"email": {"$type": "string"}}`), `refresh_tokens.token_hash` 고유, `refresh_tokens.expires_at` TTL(`expireAfterSeconds` 0), `surveys.user_id` 고유, `rooms`의 `(user_id, kind, seq)` 고유. `phone_verifications`·`sms_send_logs` 컬렉션의 인덱스는 만들지 않는다
 
 ### AC-004: 고유 인덱스가 중복 문서를 막는다
 - Given: 인덱스를 만든 임시 DB
 - When: 같은 `email`의 users 문서, 같은 `token_hash`의 refresh_tokens 문서, 같은 `user_id`의 surveys 문서, 같은 `(user_id, kind, seq)`의 rooms 문서를 각각 두 번 넣는다
-- Then: 네 경우 모두 두 번째 삽입이 중복 키 오류로 실패하고, 컬렉션마다 문서가 1개만 남는다
+- Then: 네 경우 모두 두 번째 삽입이 중복 키 오류로 실패하고, 컬렉션마다 문서가 1개만 남는다. 반면 `email` 필드가 없는 users 문서 두 개는 둘 다 들어간다. 대소문자만 다른 이메일로 `POST /api/v1/auth/signup`을 두 번 하면 두 번째는 409 `EMAIL_TAKEN`이다
 
 ### AC-005: /health는 MongoDB ping으로 상태를 알려 준다
 - Given: 테스트 MongoDB에 연결된 앱, 그리고 닿지 않는 주소(예: 닫힌 포트)를 `MONGODB_URI`로 준 앱
@@ -66,7 +66,7 @@
 - Then: `room_id`와 목록의 `id`는 `^[0-9a-f]{24}$`에 맞는 같은 문자열이다. 틀린 형식·없는 ID·남의 방 모두 404 `NOT_FOUND`이며 500이나 422가 아니다. `POST·GET·DELETE /rooms/{id}/chat`, `POST /rooms/{id}/build`도 형식이 틀린 ID에 404 `NOT_FOUND`를 준다
 
 ### AC-008: refresh 토큰은 해시로 저장되고 TTL이 아직 안 지운 만료 토큰도 거부한다
-- Given: 로그인한 사용자, 그리고 refresh_tokens에 `expires_at`이 현재보다 1초 이전인 문서(TTL 정리가 아직 안 돌아 남아 있는 상태)를 직접 넣은 경우
+- Given: 로그인한 사용자, 그리고 refresh_tokens에 `expires_at`이 **앱 시계** 기준 1초 이전인 문서를 직접 넣은 경우. 이 문서는 MongoDB 서버 시각 기준으로는 아직 미래라 TTL이 지우지 않는다(TTL 정리가 아직 안 돌아 남아 있는 상태를 흉내 냄). refresh 호출 직전에 문서가 DB에 남아 있음을 확인한다
 - When: 받은 refresh 토큰을 확인하고, 만료 문서에 해당하는 토큰 원문으로 `POST /api/v1/auth/refresh`를 호출한다
 - Then: refresh_tokens 문서에는 토큰 원문이 없고 `token_hash`만 있다. 만료 문서가 DB에 남아 있어도 refresh는 401 `INVALID_REFRESH_TOKEN`이다
 
@@ -129,3 +129,14 @@
 - Given: 로그를 모두 잡는 설정(DEBUG 수준)과 비밀번호가 들어간 `MONGODB_URI`
 - When: 앱 시작 → 가입 → 로그인 → refresh → 로그아웃 → `/health`를 차례로 호출한다
 - Then: 잡힌 로그 어디에도 비밀번호 원문, access 토큰, refresh 토큰, `JWT_SECRET` 값, `MONGODB_URI`의 비밀번호 부분이 없다
+
+### AC-021: 인덱스가 준비되기 전에는 DB를 쓰는 요청을 막고, 준비되면 풀린다
+- Given: 앱 시작 때 인덱스 생성이 실패하도록(`db.ensure_indexes`가 예외를 내게) 바꾼 앱
+- When: 인증 헤더와 함께 `PUT /api/v1/survey`, 인증 없이 `POST /api/v1/auth/signup`을 호출하고, 인덱스 생성이 다시 성공하도록 되돌린 뒤 같은 요청을 다시 보낸다
+- Then: 처음 두 요청은 503 `DB_UNAVAILABLE`(공통 에러 형식, 한국어 메시지)이고 surveys·users에 문서가 생기지 않는다. 되돌린 뒤의 요청은 정상 응답(설문 200, 가입 201)이고 그 시점에 AC-003의 인덱스가 모두 있다
+
+### AC-022: 탈퇴가 끝난 사용자의 늦게 도착한 요청은 문서를 만들지 않는다
+- Given: 가입한 사용자 A, 그리고 인증 의존성(`get_current_user`)이 탈퇴 전에 읽어 둔 A의 사용자 문서를 그대로 돌려주도록 바꾼 앱(인증을 통과한 뒤 탈퇴가 끝난 상황을 흉내 냄)
+- When: A의 users 문서를 지운 뒤 `PUT /api/v1/survey`를 호출한다
+- Then: 401 `UNAUTHORIZED`이고 A의 `user_id`로 된 surveys·rooms 문서가 0개다
+
