@@ -3,13 +3,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pymongo.asynchronous.database import AsyncDatabase
-from sqlalchemy.orm import Session
 
 from app import schemas as s
 from app.deps import get_current_user, get_db, get_llm, get_now, get_settings_dep
 from app.errors import AppError
-from app.models import User
-from app.services import auth, persona, survey
+from app.services import auth, persona, survey, users
 
 public = APIRouter()
 protected = APIRouter()
@@ -44,10 +42,9 @@ async def logout(body: s.RefreshIn, user: dict = Depends(get_current_user),
 
 
 @protected.delete("/users/me", status_code=204, tags=["users"])
-def delete_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """계정과 모든 데이터(설문·방·인격·대화·토큰·일기)를 삭제한다."""
-    db.delete(user)
-    db.commit()
+async def delete_me(user: dict = Depends(get_current_user), db: AsyncDatabase = Depends(get_db)):
+    """계정과 모든 데이터(설문·방·인격·대화·토큰)를 한 번에 삭제한다. 중간에 실패하면 아무것도 지우지 않는다."""
+    await users.delete_account(db, user["_id"])
 
 
 @protected.put("/survey", response_model=s.SurveyOut, tags=["survey"])

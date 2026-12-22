@@ -1,0 +1,75 @@
+$ python3 -m pytest backend/tests -q -p no:cacheprovider -c backend/pytest.ini --rootdir=. --import-mode=importlib --junitxml=.harness/tmp/junit.xml
+exit: 1
+--- stdout ---
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+.........................................FFF............................ [ 59%]
+........................................................................ [ 79%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+=================================== FAILURES ===================================
+_____________________ test_ac_001_requirements_use_pymongo _____________________
+
+    def test_ac_001_requirements_use_pymongo():
+        files = sorted(BACKEND_DIR.glob("requirements*.txt"))
+        assert files, "requirements*.txt가 없음"
+        for path in files:
+            names = requirement_names(path)
+            for bad in FORBIDDEN_PACKAGES:
+>               assert bad not in names, f"{path.name}에 {bad}가 남아 있음"
+E               AssertionError: requirements.txt에 sqlalchemy가 남아 있음
+E               assert 'sqlalchemy' not in {'alembic', 'argon2-cffi', 'cryptography', 'fastapi', 'openai', 'pydantic', ...}
+
+/home/user/AI-DIARY/backend/tests/test_f003_db.py:114: AssertionError
+______________________ test_ac_001_alembic_files_removed _______________________
+
+    def test_ac_001_alembic_files_removed():
+>       assert not (BACKEND_DIR / "alembic").exists(), "backend/alembic/ 폴더가 남아 있음"
+E       AssertionError: backend/alembic/ 폴더가 남아 있음
+E       assert not True
+E        +  where True = exists()
+E        +    where exists = (PosixPath('/home/user/AI-DIARY/backend') / 'alembic').exists
+
+/home/user/AI-DIARY/backend/tests/test_f003_db.py:120: AssertionError
+_______________________ test_ac_001_no_forbidden_imports _______________________
+
+    def test_ac_001_no_forbidden_imports():
+        offenders = []
+        for folder in ("app", "tests"):
+            for path in sorted((BACKEND_DIR / folder).rglob("*.py")):
+                bad = imported_modules(path) & set(FORBIDDEN_PACKAGES)
+                if bad:
+                    offenders.append(f"{path.relative_to(BACKEND_DIR)}: {sorted(bad)}")
+>       assert offenders == [], "금지된 패키지를 import하는 파일: " + ", ".join(offenders)
+E       AssertionError: 금지된 패키지를 import하는 파일: app/models/__init__.py: ['sqlalchemy']
+E       assert ["app/models/...sqlalchemy']"] == []
+E         
+E         Left contains one more item: "app/models/__init__.py: ['sqlalchemy']"
+E         
+E         Full diff: (-: missing in left side, +: extra in left side)
+E         - []
+E         + [
+E         +     "app/models/__init__.py: ['sqlalchemy']",
+E         + ]
+
+/home/user/AI-DIARY/backend/tests/test_f003_db.py:132: AssertionError
+=========================== short test summary info ============================
+FAILED backend/tests/test_f003_db.py::test_ac_001_requirements_use_pymongo - AssertionError: requirements.txt에 sqlalchemy가 남아 있음
+assert 'sqlalchemy' not in {'alembic', 'argon2-cffi', 'cryptography', 'fastapi', 'openai', 'pydantic', ...}
+FAILED backend/tests/test_f003_db.py::test_ac_001_alembic_files_removed - AssertionError: backend/alembic/ 폴더가 남아 있음
+assert not True
+ +  where True = exists()
+ +    where exists = (PosixPath('/home/user/AI-DIARY/backend') / 'alembic').exists
+FAILED backend/tests/test_f003_db.py::test_ac_001_no_forbidden_imports - AssertionError: 금지된 패키지를 import하는 파일: app/models/__init__.py: ['sqlalchemy']
+assert ["app/models/...sqlalchemy']"] == []
+  
+  Left contains one more item: "app/models/__init__.py: ['sqlalchemy']"
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - []
+  + [
+  +     "app/models/__init__.py: ['sqlalchemy']",
+  + ]
+3 failed, 360 passed in 97.15s (0:01:37)
+
+--- stderr ---
