@@ -22,7 +22,7 @@ async def health(request: Request):
     timeout_s = request.app.state.settings.MONGODB_TIMEOUT_MS / 1000
     try:
         # 인덱스 재시도(잠금 대기 포함)와 ping 전체를 한 번에 제한한다. 어떤 예외든 503이다
-        async with asyncio.timeout(timeout_s * 2):
+        async with asyncio.timeout(min(timeout_s * 2, 4.5)):
             if not await ensure_ready(request.app):
                 return _degraded()
             await db.command("ping")
