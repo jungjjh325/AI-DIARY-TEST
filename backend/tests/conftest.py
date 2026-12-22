@@ -155,6 +155,8 @@ class _MongoTestEnv:
     def sync_client(self):
         if self.client is None:
             self.client = require_mongo(test_mongo_uri())
+            if self.db_name in _state.created_dbs:
+                raise pytest.fail.Exception(f"임시 DB 이름이 다른 테스트와 겹칩니다: {self.db_name}", pytrace=False)
             _state.created_dbs.append(self.db_name)
         return self.client
 
@@ -172,14 +174,26 @@ def _mongo_env():
     """테스트별 임시 DB. 정리 순서: TestClient 닫기(lifespan 종료) → drop_database → 동기 클라이언트 종료."""
     env = _MongoTestEnv(f"{TEST_DB_PREFIX}{RUN_ID}_{uuid.uuid4().hex[:8]}")
     yield env
-    # 정리 단계 예외는 결과(error)로 번지지 않게 하되, 순서는 지킨다
-    with contextlib.suppress(Exception):
+    # 순서를 지키고(앞 단계가 실패해도 다음 단계를 한다), 생긴 정리 실패는 모아서 teardown 실패로 알린다
+    problems = []
+    try:
         env.stack.close()
-    if env.client is not None:
-        with contextlib.suppress(Exception):
-            env.client.drop_database(env.db_name)
-        with contextlib.suppress(Exception):
-            env.client.close()
+    except Exception as exc:
+        problems.append(f"TestClient 종료(lifespan) 실패: {type(exc).__name__}")
+    finally:
+        if env.client is not None:
+            try:
+                env.client.drop_database(env.db_name)
+                if env.db_name in env.client.list_database_names():
+                    problems.append(f"임시 DB가 지워지지 않음: {env.db_name}")
+            except Exception as exc:
+                problems.append(f"임시 DB 삭제 실패({env.db_name}): {type(exc).__name__}")
+            try:
+                env.client.close()
+            except Exception as exc:
+                problems.append(f"동기 클라이언트 종료 실패: {type(exc).__name__}")
+    if problems:
+        pytest.fail("테스트 정리 실패: " + "; ".join(problems), pytrace=False)
 
 
 # AC-018 인프라 (fixture이며 테스트가 아님)
@@ -268,11 +282,6 @@ def _insert_fixed_user(app, env):
     )
 
 
-def _safe_exit(client):
-    with contextlib.suppress(Exception):
-        client.__exit__(None, None, None)
-
-
 @pytest.fixture
 def open_client(_mongo_env):
     """앱으로 TestClient를 열고(lifespan 실행) 고정 사용자를 넣는다. 테스트가 끝나면 DB를 지우기 전에 닫는다."""
@@ -282,7 +291,7 @@ def open_client(_mongo_env):
 
         client = TestClient(app, raise_server_exceptions=raise_server_exceptions)
         client.__enter__()
-        _mongo_env.stack.callback(_safe_exit, client)
+        _mongo_env.stack.callback(client.__exit__, None, None, None)
         _insert_fixed_user(app, _mongo_env)
         return client
 
@@ -420,25 +429,37 @@ def check_error():
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """세션 종료 때 이 실행(run_id)이 만든 임시 DB가 남아 있으면 모두 지운다."""
+    """세션 종료 때 이 실행(run_id)의 임시 DB가 남아 있으면 지우고, 다시 조회해 남았거나 확인에 실패하면
+    pytest 종료 코드를 실패로 바꾼다."""
     if not _state.ok_uris:
         return
     from pymongo import MongoClient
 
     prefix = f"{TEST_DB_PREFIX}{RUN_ID}_"
+    problems = []
     for uri in list(_state.ok_uris):
         client = None
         try:
             client = MongoClient(uri, serverSelectionTimeoutMS=3000)
-            for name in client.list_database_names():
-                if name.startswith(prefix) or name in _state.created_dbs:
-                    client.drop_database(name)
-        except Exception:
-            pass
+            leftover = [n for n in client.list_database_names() if n.startswith(prefix) or n in _state.created_dbs]
+            for name in leftover:
+                client.drop_database(name)
+            remaining = [n for n in client.list_database_names() if n.startswith(prefix)]
+            if leftover:
+                problems.append(f"끝난 테스트의 임시 DB가 남아 있었음: {len(leftover)}개")
+            if remaining:
+                problems.append(f"임시 DB를 지우지 못함: {remaining}")
+        except Exception as exc:
+            problems.append(f"세션 종료 정리 확인 실패: {type(exc).__name__}")
         finally:
             if client is not None:
                 with contextlib.suppress(Exception):
                     client.close()
+    if problems:
+        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter is not None:
+            reporter.write_line("[테스트 DB 정리] " + "; ".join(problems), red=True)
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 # ---------------------------------------------------------------------------
@@ -474,8 +495,9 @@ def test_ac_018_each_test_uses_own_temp_database(make_settings, make_client, mon
 
     existing = set(db.client.list_database_names())
     assert test_db_name in existing
+    assert _state.created_dbs.count(test_db_name) == 1, "다른 테스트와 같은 DB 이름을 씀"
+    assert len(_state.created_dbs) == len(set(_state.created_dbs))
     earlier = [name for name in _state.created_dbs if name != test_db_name]
-    assert test_db_name not in earlier, "다른 테스트와 같은 DB 이름을 씀"
     left = [name for name in earlier if name in existing]
     assert left == [], f"끝난 테스트의 임시 DB가 남아 있음: {left}"
 
@@ -501,13 +523,16 @@ def test_ac_019_unreachable_mongo_fails_with_korean_guide(mongo_check):
     assert time.monotonic() - started < 15
     assert not isinstance(excinfo.value, pytest.skip.Exception)
     message = str(excinfo.value)
+    # 의미 중심: MongoDB 연결 문제라는 것, 확인할 환경변수, 한국어 안내, 비밀번호 대신 가린 URI
     assert "MongoDB" in message and "TEST_MONGODB_URI" in message
-    assert "연결할 수 없습니다" in message and "확인하세요" in message
+    assert HANGUL_RE.search(message)
     assert secret not in message
     assert redact_uri(bad) in message
-    # 원래 예외(URI 원문이 담길 수 있음)는 체인에서 끊겨 있다
-    assert excinfo.value.__cause__ is None
-    assert excinfo.value.__suppress_context__ is True
+    # 출력에 함께 나오는 예외 체인에도 비밀번호가 없다
+    exc = excinfo.value
+    while exc is not None:
+        assert secret not in str(exc)
+        exc = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
 
 
 # AC-019: 환경변수 TEST_MONGODB_URI를 닿지 않는 주소로 주면 DB가 필요한 팩토리 호출이 실패로 끝난다

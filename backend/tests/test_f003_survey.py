@@ -6,9 +6,9 @@
 DB 확인·조작은 동기 pymongo 클라이언트(mongo_db)로 한다.
 """
 
+import asyncio
 import json
 import re
-import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -164,22 +164,30 @@ def test_ac_007_room_ids_are_object_id_strings(make_env, mongo_db):
 
 
 # AC-007 (실패 경로): 형식이 틀린 ID·없는 ObjectId·남의 방 ID로 GET /rooms/{id}를 부르면 404 NOT_FOUND
-@pytest.mark.parametrize("kind", ["number", "not-an-id", "missing", "others"])
+@pytest.mark.parametrize("kind", ["number", "not-an-id", "uppercase", "missing", "others"])
 def test_ac_007_bad_room_id_not_found(make_env, check_error, kind):
     env = make_env()
-    headers, _, _ = user_with_room(env, email="me@example.com")
+    headers, my_room, _ = user_with_room(env, email="me@example.com")
     _, others_room, _ = user_with_room(env, email="other@example.com")
-    target = {"number": "123", "not-an-id": "not-an-id", "missing": new_oid_hex(), "others": others_room}[kind]
+    if kind == "uppercase":
+        assert my_room.upper() != my_room, "대문자로 바꿔도 같은 ID (테스트 전제)"
+    target = {"number": "123", "not-an-id": "not-an-id", "uppercase": my_room.upper(), "missing": new_oid_hex(),
+              "others": others_room}[kind]
     res = env.client.get(f"{PREFIX}/rooms/{target}", headers=headers)
     assert res.status_code == 404, res.text
     check_error(res.json(), "NOT_FOUND")
 
 
-# AC-007 (실패 경로): POST·GET·DELETE /rooms/{id}/chat, POST /rooms/{id}/build도 형식이 틀린 ID에 404 NOT_FOUND
-@pytest.mark.parametrize("bad_id", ["123", "not-an-id"])
-def test_ac_007_bad_id_on_chat_and_build_paths(make_env, check_error, bad_id):
+# AC-007 (실패 경로): POST·GET·DELETE /rooms/{id}/chat, POST /rooms/{id}/build도 형식이 틀린 ID
+#         (숫자·문자열·실제 본인 방 ID의 대문자)에 404 NOT_FOUND
+@pytest.mark.parametrize("case", ["123", "not-an-id", "uppercase"])
+def test_ac_007_bad_id_on_chat_and_build_paths(make_env, mongo_db, check_error, case):
     env = make_env()
-    headers, _, _ = user_with_room(env)
+    headers, room_id, _ = user_with_room(env)
+    bad_id = room_id.upper() if case == "uppercase" else case
+    assert bad_id != room_id
+    if case == "uppercase":
+        set_room_status(mongo_db(), room_id, "failed")  # 대문자 ID가 통하면 build가 202가 되도록 만든다
     calls = [
         ("POST", f"/rooms/{bad_id}/chat", {"message": "안녕", "mood": "평온"}),
         ("GET", f"/rooms/{bad_id}/chat", None),
@@ -243,25 +251,94 @@ def test_ac_012_survey_document_fields(make_env, mongo_db):
     assert room["period_start"] == room["period_end"] == day
 
 
+# AC-012 (실패 경로): 재제출 중 대화 기록 삭제 단계가 실패하면 500이고, 설문·방·인격·대화가 재제출 전과 같다
+def test_ac_012_resubmit_failure_rolls_back(monkeypatch, make_env, mongo_db, check_error):
+    from pymongo.asynchronous.collection import AsyncCollection
+    from pymongo.errors import OperationFailure
+
+    env = make_env([profile_json("A"), reply_json("첫 번째 답"), reply_json("두 번째 답"), profile_json("B")],
+                   raise_server_exceptions=False)
+    headers, room_id, answers_a = user_with_room(env, tag="A")
+    assert chat(env, headers, room_id, "안녕").status_code == 200
+    assert chat(env, headers, room_id, "뭐 해?").status_code == 200
+    db = mongo_db()
+    user_id = oid(user_id_of(headers, env))
+
+    def snapshot():
+        return {
+            "surveys": list(db["surveys"].find({"user_id": user_id})),
+            "rooms": list(db["rooms"].find({"user_id": user_id})),
+            "personas": list(db["personas"].find({"room_id": oid(room_id)})),
+            "chat_messages": list(db["chat_messages"].find({"room_id": oid(room_id)}).sort("_id", 1)),
+        }
+
+    before = snapshot()
+    assert len(before["chat_messages"]) == 4 and len(before["personas"]) == 1
+    builds_before = len(build_calls(env.llm))
+
+    original = AsyncCollection.delete_many
+    injected = []
+
+    async def failing_delete_many(coll, *args, **kwargs):
+        if coll.name == "chat_messages":  # 컬렉션 이름으로만 고른다 (구현 구조에 묶지 않음)
+            injected.append(coll.name)
+            raise OperationFailure("테스트: 대화 기록 삭제 실패 주입")
+        return await original(coll, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncCollection, "delete_many", failing_delete_many)
+    res = env.client.put(f"{PREFIX}/survey", json={"answers": make_answers(env.client, "B")}, headers=headers)
+    monkeypatch.setattr(AsyncCollection, "delete_many", original)
+
+    assert injected, "재제출이 대화 기록 삭제 단계까지 가지 않음"
+    assert res.status_code == 500, res.text
+    check_error(res.json(), "INTERNAL_ERROR")
+    assert snapshot() == before
+    assert len(build_calls(env.llm)) == builds_before  # 인격 생성이 시작되지 않았다
+    assert env.client.get(f"{PREFIX}/survey", headers=headers).json()["answers"] == answers_a
+    assert get_room(env, headers, room_id)["status"] == "built"
+
+
 # ---------------------------------------------------------------------------
 # AC-013
 # ---------------------------------------------------------------------------
 
-# AC-013: 같은 토큰으로 PUT /survey를 동시에 2번 보내도 500이 아니고 같은 room_id, 설문·설문 방 문서는 1개씩
-def test_ac_013_concurrent_survey_submit(make_env, mongo_db):
+# AC-013: 같은 토큰으로 PUT /survey를 동시에 2번 보내도(두 요청이 모두 설문 저장 서비스에 들어간 뒤 진행)
+#         500이 아니고 같은 room_id, 그 ID가 DB의 유일한 설문 방 _id이며 설문·설문 방 문서는 1개씩
+def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
+    import app.services.survey as survey_module
+
+    original = survey_module.submit_survey
+    gate = {"entered": 0, "event": None, "timed_out": False}
+
+    async def synchronized(*args, **kwargs):
+        # 최초 진입 두 번만 맞춘다 (서비스 안의 트랜잭션 재시도는 다시 기다리지 않는다)
+        if gate["event"] is None:
+            gate["event"] = asyncio.Event()
+        gate["entered"] += 1
+        if gate["entered"] <= 2:
+            if gate["entered"] == 2:
+                gate["event"].set()
+            try:
+                await asyncio.wait_for(gate["event"].wait(), timeout=10)
+            except TimeoutError:
+                gate["timed_out"] = True
+                raise
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(survey_module, "submit_survey", synchronized)
     env = make_env(raise_server_exceptions=False)
     tokens = signup(env.client)
     headers = bearer(tokens["access_token"])
     answers = make_answers(env.client)
-    barrier = threading.Barrier(2)
 
     def submit(_):
-        barrier.wait(timeout=10)
         return env.client.put(f"{PREFIX}/survey", json={"answers": answers}, headers=headers)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(submit, range(2)))
 
+    assert gate["entered"] == 2, f"설문 저장 서비스에 들어간 요청 수: {gate['entered']}"
+    assert not gate["timed_out"], "두 요청이 동시에 서비스에 들어가지 않음"
     statuses = [r.status_code for r in results]
     assert all(s != 500 for s in statuses), [r.text for r in results]
     assert statuses == [200, 200], [r.text for r in results]
@@ -271,7 +348,9 @@ def test_ac_013_concurrent_survey_submit(make_env, mongo_db):
     db = mongo_db()
     user_id = oid(tokens["user"]["id"])
     assert db["surveys"].count_documents({"user_id": user_id}) == 1
-    assert db["rooms"].count_documents({"user_id": user_id, "kind": "survey"}) == 1
+    rooms = list(db["rooms"].find({"user_id": user_id, "kind": "survey"}))
+    assert len(rooms) == 1
+    assert room_ids == {str(rooms[0]["_id"])}
 
 
 # ---------------------------------------------------------------------------
@@ -376,7 +455,9 @@ def test_ac_016_get_survey(make_env, check_error):
     headers, room_id, answers = user_with_room(env)
     res = env.client.get(f"{PREFIX}/survey", headers=headers)
     assert res.status_code == 200, res.text
-    assert res.json() == {**res.json(), "answers": answers, "room_id": room_id}
+    body = res.json()
+    assert body["answers"] == answers
+    assert body["room_id"] == room_id
 
 
 # AC-016: 인격 생성 요청은 JSON 모드 1번이고, 프롬프트에 {{가 남지 않으며 문항과 답이 들어 있다

@@ -442,6 +442,37 @@ def test_ac_016_unknown_dates_dropped(make_env):
     assert history_of(env, headers, room_id)[-1]["evidence"] == []
 
 
+# AC-016: parse_reply는 JSON이면 방에 있는 날짜만 순서를 지켜 중복 없이 남긴다
+def test_ac_016_parse_reply_filters_dates():
+    from app.core.chat import parse_reply
+
+    raw = json.dumps({"reply": "응", "evidence_dates": ["2026-01-09", "2026-01-02", "2025-01-01", "2026-01-09"]})
+    assert parse_reply(raw, {"2026-01-02", "2026-01-09"}) == ("응", ["2026-01-09", "2026-01-02"])
+    assert parse_reply(raw, set()) == ("응", [])
+
+
+# AC-016 (실패 경로): JSON이 아니거나 reply가 문자열이 아니면 (원문 strip, [])
+@pytest.mark.parametrize(
+    "raw",
+    ["  그냥 글 \n", '{"reply": 123, "evidence_dates": ["2026-01-02"]}', '["2026-01-02"]', '{"evidence_dates": []}'],
+    ids=["text", "reply-not-str", "array", "no-reply"],
+)
+def test_ac_016_parse_reply_fallback(raw):
+    from app.core.chat import parse_reply
+
+    assert parse_reply(raw, {"2026-01-02"}) == (raw.strip(), [])
+
+
+# AC-016: evidence_dates가 목록이 아니어도 실패하지 않고 근거는 빈 목록
+def test_ac_016_parse_reply_bad_dates_field():
+    from app.core.chat import parse_reply
+
+    raw = json.dumps({"reply": "응", "evidence_dates": "2026-01-02"})
+    reply, dates = parse_reply(raw, {"2026-01-02"})
+    assert reply == "응"
+    assert dates == []
+
+
 # AC-016 (실패 경로): 생성이 실패한 방(failed)은 409 ROOM_NOT_READY이고 기록이 남지 않는다
 def test_ac_016_failed_build_room_not_ready(make_env, mongo_db, check_error):
     env = make_env(["JSON 아님"])

@@ -134,8 +134,8 @@ def test_ac_001_no_forbidden_imports():
     assert not (BACKEND_DIR / "app" / "models" / "__init__.py").exists()
 
 
-# AC-001: DB 접근 코드는 pymongo의 AsyncMongoClient를 쓴다
-def test_ac_001_db_client_is_async_mongo_client(make_settings):
+# AC-001: DB 접근 코드는 pymongo의 AsyncMongoClient를 쓴다 (클라이언트 팩토리와 실행 중인 앱 모두)
+def test_ac_001_db_client_is_async_mongo_client(make_settings, make_client):
     from pymongo import AsyncMongoClient
 
     from app.db import make_mongo_client
@@ -146,7 +146,8 @@ def test_ac_001_db_client_is_async_mongo_client(make_settings):
         assert isinstance(client, AsyncMongoClient)
     finally:
         asyncio.run(client.close())
-    assert "AsyncMongoClient" in (BACKEND_DIR / "app" / "db.py").read_text(encoding="utf-8")
+    app_client = make_client(settings)
+    assert isinstance(app_client.app.state.mongo, AsyncMongoClient)
 
 
 # ---------------------------------------------------------------------------
@@ -188,15 +189,52 @@ def test_ac_002_env_example_keys():
     assert "DATABASE_URL" not in text
 
 
-# AC-002: docker-compose.yml은 MySQL 대신 replica set MongoDB를 127.0.0.1에만 연다
+def compose_port_mappings(text):
+    """docker-compose.yml의 ports 항목 값만 뽑는다 (주석 무시, 인라인 목록과 블록 목록 모두)."""
+    mappings = []
+    lines = [line.split(" #", 1)[0].rstrip() for line in text.splitlines()]
+    lines = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*)ports:\s*(.*)$", line)
+        if not m:
+            continue
+        indent, rest = len(m.group(1)), m.group(2).strip()
+        if rest:  # ports: ["a", "b"]
+            assert rest.startswith("[") and rest.endswith("]"), f"알 수 없는 ports 형식: {rest}"
+            mappings += [v.strip().strip("'\"") for v in rest[1:-1].split(",") if v.strip()]
+            continue
+        for item in lines[i + 1:]:
+            item_indent = len(item) - len(item.lstrip())
+            if item_indent <= indent and not item.lstrip().startswith("-"):
+                break
+            if item_indent < indent:
+                break
+            entry = item.strip()
+            if not entry.startswith("-"):
+                break
+            value = entry[1:].strip()
+            assert not value.startswith(("target", "published")), "긴 형식 ports는 쓰지 않는다"
+            mappings.append(value.strip("'\""))
+    return mappings
+
+
+# AC-002: docker-compose.yml은 MySQL 대신 replica set MongoDB를 정의하고, 포트는 127.0.0.1:27017:27017 하나만 연다
 def test_ac_002_docker_compose_mongo_replica_set():
+    # 파서 자체 점검: 모든 주소에 여는 매핑은 따로 잡히고, 주석 속 값은 무시된다
+    sample = (
+        "services:\n  mongo:\n    image: mongo:8.0\n    # ports: [\"127.0.0.1:27017:27017\"]\n"
+        "    ports:\n      - \"127.0.0.1:27017:27017\"\n      - \"0.0.0.0:27017:27017\"  # 공개\n"
+        "    volumes: [mongo-data:/data/db]\n"
+    )
+    assert compose_port_mappings(sample) == ["127.0.0.1:27017:27017", "0.0.0.0:27017:27017"]
+    assert compose_port_mappings('services:\n  m:\n    ports: ["27017:27017"]\n') == ["27017:27017"]
+
     text = (BACKEND_DIR / "docker-compose.yml").read_text(encoding="utf-8")
-    assert "mysql" not in text.lower()
-    assert re.search(r"image:\s*['\"]?mongo", text), "MongoDB 이미지가 없음"
-    assert "--replSet" in text
-    assert "127.0.0.1:27017:27017" in text
-    # 모든 호스트에 여는 포트 매핑이 없다
-    assert not re.search(r"['\"\s-]27017:27017", text.replace("127.0.0.1:27017:27017", ""))
+    code = "\n".join(line.split(" #", 1)[0] for line in text.splitlines() if not line.lstrip().startswith("#"))
+    assert "mysql" not in code.lower()
+    assert re.search(r"image:\s*['\"]?mongo", code), "MongoDB 이미지가 없음"
+    assert "--replSet" in code
+    assert compose_port_mappings(text) == ["127.0.0.1:27017:27017"]
 
 
 # ---------------------------------------------------------------------------
@@ -233,7 +271,7 @@ def test_ac_003_app_startup_creates_indexes(make_client, mongo_db):
 # ---------------------------------------------------------------------------
 
 def _dup_docs():
-    from datetime import UTC, datetime
+    from datetime import UTC, datetime, timedelta
 
     from bson import ObjectId
 
@@ -242,7 +280,7 @@ def _dup_docs():
     return {
         "users": {"email": "dup@example.com", "password_hash": "$argon2id$x", "nickname": "하루",
                   "created_at": now, "rev": 0},
-        "refresh_tokens": {"user_id": uid, "token_hash": "a" * 64, "expires_at": now.replace(year=now.year + 1),
+        "refresh_tokens": {"user_id": uid, "token_hash": "a" * 64, "expires_at": now + timedelta(days=365),
                            "revoked_at": None},
         "surveys": {"user_id": uid, "answers": {"q": "a"}, "created_at": now},
         "rooms": {"user_id": uid, "kind": "survey", "seq": 1, "status": "building", "created_at": now},
@@ -315,6 +353,43 @@ def test_ac_005_health_root_only(make_client, make_settings):
     res = bad.get("/health")
     assert res.status_code == 503
     assert res.json() == {"status": "degraded", "db": "error"}
+
+
+# AC-005: 정상 시작한 앱에서 MongoDB ping만 실패하면 503, 다시 성공하면 200이고 /health마다 ping을 보낸다
+def test_ac_005_health_follows_ping_after_startup(monkeypatch, make_client):
+    from pymongo.asynchronous.database import AsyncDatabase
+    from pymongo.errors import ConnectionFailure
+
+    original = AsyncDatabase.command
+    state = {"fail": False, "pings": 0}
+
+    async def command(self, command, *args, **kwargs):
+        name = command if isinstance(command, str) else next(iter(command), None)
+        if name == "ping":
+            state["pings"] += 1
+            if state["fail"]:
+                raise ConnectionFailure("테스트: ping 실패 주입")
+        return await original(self, command, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncDatabase, "command", command)
+    client = make_client()
+
+    res = client.get("/health")
+    assert (res.status_code, res.json()) == (200, {"status": "ok", "db": "ok"})
+    pings = state["pings"]
+    assert pings >= 1, "/health가 MongoDB ping을 보내지 않음"
+
+    state["fail"] = True
+    res = client.get("/health")
+    assert res.status_code == 503, res.text
+    assert res.json() == {"status": "degraded", "db": "error"}
+    assert state["pings"] > pings
+    pings = state["pings"]
+
+    state["fail"] = False
+    res = client.get("/health")
+    assert (res.status_code, res.json()) == (200, {"status": "ok", "db": "ok"})
+    assert state["pings"] > pings
 
 
 # ---------------------------------------------------------------------------

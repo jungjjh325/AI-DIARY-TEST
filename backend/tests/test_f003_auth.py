@@ -90,18 +90,51 @@ def assert_tokens(body, email, nickname):
     assert user["nickname"] == nickname
 
 
-def user_counts(db, user_id):
-    """그 사용자의 컬렉션별 문서 수. personas·chat_messages는 그 사용자의 방에 딸린 문서."""
+def room_ids_of(db, user_id):
+    """그 사용자의 방 ObjectId 목록 (탈퇴 전에 확보해 두고 종속 문서 검사에 쓴다)."""
+    return [r["_id"] for r in db["rooms"].find({"user_id": oid(user_id)}, {"_id": 1})]
+
+
+def user_counts(db, user_id, room_ids):
+    """그 사용자의 컬렉션별 문서 수. personas·chat_messages는 미리 확보한 방 ID 목록으로 센다."""
     uid = oid(user_id)
-    room_ids = [r["_id"] for r in db["rooms"].find({"user_id": uid}, {"_id": 1})]
     return {
         "users": db["users"].count_documents({"_id": uid}),
         "refresh_tokens": db["refresh_tokens"].count_documents({"user_id": uid}),
         "surveys": db["surveys"].count_documents({"user_id": uid}),
-        "rooms": len(room_ids),
-        "personas": db["personas"].count_documents({"room_id": {"$in": room_ids}}),
-        "chat_messages": db["chat_messages"].count_documents({"room_id": {"$in": room_ids}}),
+        "rooms": db["rooms"].count_documents({"user_id": uid}),
+        "personas": db["personas"].count_documents({"room_id": {"$in": list(room_ids)}}),
+        "chat_messages": db["chat_messages"].count_documents({"room_id": {"$in": list(room_ids)}}),
     }
+
+
+class CollectionFault:
+    """pymongo 비동기 컬렉션 메서드 수준에서, 지정한 컬렉션 이름의 지정한 연산만 실패시킨다.
+
+    구현 구조(서비스 함수 이름 등)에 묶이지 않도록 AsyncCollection 메서드를 감싼다.
+    armed가 참일 때만 실패하고, 호출된 (컬렉션, 메서드)를 calls에 기록한다.
+    """
+
+    def __init__(self, monkeypatch, collection, methods):
+        from pymongo.asynchronous.collection import AsyncCollection
+        from pymongo.errors import OperationFailure
+
+        self.collection = collection
+        self.armed = False
+        self.calls = []
+        for method in methods:
+            original = getattr(AsyncCollection, method)
+
+            def make(original, method):
+                async def wrapper(coll, *args, **kwargs):
+                    if self.armed and coll.name == self.collection:
+                        self.calls.append((coll.name, method))
+                        raise OperationFailure(f"테스트: {coll.name}.{method} 실패 주입")
+                    return await original(coll, *args, **kwargs)
+
+                return wrapper
+
+            monkeypatch.setattr(AsyncCollection, method, make(original, method))
 
 
 def user_with_chat(env, email, tag="A", turns=2):
@@ -159,20 +192,24 @@ def test_ac_006_access_token_subject_is_hex(make_env):
 # AC-008
 # ---------------------------------------------------------------------------
 
-# AC-008: refresh_tokens 문서에는 토큰 원문이 없고 token_hash(sha256 hex)만 있다
+# AC-008: 가입·로그인·교체에서 받은 refresh 토큰 모두 원문은 어느 문서에도 없고 token_hash(sha256 hex)만 있다
 def test_ac_008_refresh_token_stored_as_hash(make_env, mongo_db):
     env = make_env()
-    signup(env.client)
-    tokens = login(env.client).json()
-    raw = tokens["refresh_token"]
-    docs = list(mongo_db()["refresh_tokens"].find({"user_id": oid(tokens["user"]["id"])}))
-    assert len(docs) >= 2, "가입·로그인에서 만든 refresh 토큰 문서가 없음"
+    created = signup(env.client)
+    logged = login(env.client).json()
+    rotated = refresh(env.client, logged["refresh_token"])
+    assert rotated.status_code == 200, rotated.text
+    raws = [created["refresh_token"], logged["refresh_token"], rotated.json()["refresh_token"]]
+
+    docs = list(mongo_db()["refresh_tokens"].find())
+    assert len(docs) >= 3, "가입·로그인·교체에서 만든 refresh 토큰 문서가 없음"
+    hashes = {d["token_hash"] for d in docs}
     for doc in docs:
-        assert raw not in repr(doc)
         assert re.fullmatch(r"[0-9a-f]{64}", doc["token_hash"]), doc["token_hash"]
-    assert sha256_hex(raw) in {d["token_hash"] for d in docs}
-
-
+        for raw in raws:
+            assert raw not in repr(doc), "refresh 토큰 원문이 문서에 저장됨"
+    for raw in raws:
+        assert sha256_hex(raw) in hashes
 
 
 # AC-008: TTL이 아직 안 지운(서버 기준 미래) 문서도 앱 시계 기준으로 만료됐으면 refresh는 401 INVALID_REFRESH_TOKEN
@@ -250,21 +287,45 @@ def test_ac_009_other_session_unaffected(make_env, mongo_db):
     assert doc is not None and doc["revoked_at"] is not None  # 쓴 토큰은 교체되며 폐기된다
 
 
+# AC-009 (실패 경로): refresh 교체 중 새 토큰 저장이 실패하면 500이고, 기존 토큰은 폐기되지 않아 다시 쓸 수 있다
+def test_ac_009_rotate_failure_keeps_old_token(monkeypatch, make_env, mongo_db, check_error):
+    env = make_env(raise_server_exceptions=False)
+    signup(env.client)
+    old = login(env.client).json()
+    fault = CollectionFault(monkeypatch, "refresh_tokens", ["insert_one", "insert_many"])
+
+    fault.armed = True
+    res = refresh(env.client, old["refresh_token"])
+    fault.armed = False
+    assert fault.calls, "새 refresh 토큰 저장 단계까지 가지 않음"
+    assert res.status_code == 500, res.text
+    check_error(res.json(), "INTERNAL_ERROR")
+
+    doc = mongo_db()["refresh_tokens"].find_one({"token_hash": sha256_hex(old["refresh_token"])})
+    assert doc is not None
+    assert doc["revoked_at"] is None, "실패한 교체가 기존 토큰을 폐기함"
+    again = refresh(env.client, old["refresh_token"])
+    assert again.status_code == 200, again.text
+
+
 # ---------------------------------------------------------------------------
 # AC-010
 # ---------------------------------------------------------------------------
 
-# AC-010: 탈퇴하면 204이고 A의 6개 컬렉션 문서가 0개, B의 문서는 그대로, A의 이전 access 토큰은 401
+# AC-010: 탈퇴하면 204이고 A의 6개 컬렉션 문서가 0개(종속 문서는 탈퇴 전 방 ID로 확인), B는 그대로, A의 이전 토큰은 401
 def test_ac_010_delete_me_removes_all_documents(make_env, mongo_db, check_error):
     env = make_env()
-    a_tokens, a_headers, _ = user_with_chat(env, "a-user@example.com", tag="A")
+    a_tokens, a_headers, a_room = user_with_chat(env, "a-user@example.com", tag="A")
     b_tokens, b_headers, b_room = user_with_chat(env, "b-user@example.com", tag="B")
     login(env.client, "a-user@example.com")  # refresh 토큰 문서를 하나 더 만든다
 
     db = mongo_db()
     a_id, b_id = a_tokens["user"]["id"], b_tokens["user"]["id"]
-    a_before = user_counts(db, a_id)
-    b_before = user_counts(db, b_id)
+    a_rooms = room_ids_of(db, a_id)
+    b_rooms = room_ids_of(db, b_id)
+    assert a_rooms == [oid(a_room)] and b_rooms == [oid(b_room)]
+    a_before = user_counts(db, a_id, a_rooms)
+    b_before = user_counts(db, b_id, b_rooms)
     # 테스트 자체 점검: 지우기 전에는 모든 컬렉션에 A의 문서가 있다
     assert all(a_before[name] >= 1 for name in USER_COLLECTIONS), a_before
     assert a_before["chat_messages"] == 4
@@ -273,8 +334,10 @@ def test_ac_010_delete_me_removes_all_documents(make_env, mongo_db, check_error)
     res = env.client.delete(f"{PREFIX}/users/me", headers=a_headers)
     assert res.status_code == 204, res.text
 
-    assert user_counts(db, a_id) == {name: 0 for name in USER_COLLECTIONS}
-    assert user_counts(db, b_id) == b_before
+    assert user_counts(db, a_id, a_rooms) == {name: 0 for name in USER_COLLECTIONS}
+    for name in ("personas", "chat_messages"):
+        assert db[name].count_documents({"room_id": {"$in": a_rooms}}) == 0, f"탈퇴 뒤 {name} 문서가 남음"
+    assert user_counts(db, b_id, b_rooms) == b_before
     assert env.client.get(f"{PREFIX}/rooms/{b_room}", headers=b_headers).status_code == 200
 
     old = env.client.get(f"{PREFIX}/rooms", headers=a_headers)
@@ -294,7 +357,8 @@ def test_ac_011_delete_failure_rolls_back(monkeypatch, make_env, mongo_db):
     tokens, headers, room_id = user_with_chat(env, "rollback@example.com")
     db = mongo_db()
     user_id = tokens["user"]["id"]
-    before = user_counts(db, user_id)
+    rooms = room_ids_of(db, user_id)
+    before = user_counts(db, user_id, rooms)
     assert all(before[name] >= 1 for name in USER_COLLECTIONS), before
 
     original = users_module._delete_step
@@ -315,10 +379,10 @@ def test_ac_011_delete_failure_rolls_back(monkeypatch, make_env, mongo_db):
     assert set(body) == {"error"}, body
     assert isinstance(body["error"].get("code"), str) and body["error"]["code"]
     assert HANGUL_RE.search(body["error"].get("message", ""))
-    assert "users" in steps, "삭제 단계가 users까지 가지 않음"
-    assert steps.index("users") > 0, "users보다 먼저 지우는 단계가 없음"
+    # 설계(DELETE_ORDER)의 순서대로 마지막 users 단계까지 갔다
+    assert steps == ["chat_messages", "personas", "rooms", "surveys", "refresh_tokens", "users"], steps
 
-    assert user_counts(db, user_id) == before
+    assert user_counts(db, user_id, rooms) == before
     monkeypatch.setattr(users_module, "_delete_step", original)
     assert env.client.get(f"{PREFIX}/rooms/{room_id}", headers=headers).status_code == 200
 
@@ -327,59 +391,67 @@ def test_ac_011_delete_failure_rolls_back(monkeypatch, make_env, mongo_db):
 # AC-020
 # ---------------------------------------------------------------------------
 
-def _uri_with_credentials(uri, user, password):
-    assert uri.startswith("mongodb://") and "@" not in uri, f"이 테스트는 계정 없는 테스트 URI를 전제로 한다: {uri!r}"
-    rest = uri[len("mongodb://"):]
-    rest += ("&" if "?" in rest else "?") + "authSource=admin"
-    return f"mongodb://{user}:{password}@{rest}"
-
-
 def _log_text(caplog):
     return caplog.text + "\n" + "\n".join(r.getMessage() for r in caplog.records)
 
 
-# AC-020: DEBUG 로그에 비밀번호 원문·access·refresh 토큰·JWT_SECRET·MONGODB_URI 비밀번호가 없다
-def test_ac_020_secrets_not_logged(make_env, make_settings, mongo_db, caplog):
-    caplog.set_level(logging.DEBUG)
-    db = mongo_db()
-    mongo_user = f"tr_{uuid.uuid4().hex[:10]}"
-    mongo_password = f"MongoPw{uuid.uuid4().hex}"
-    db.client.admin.command("createUser", mongo_user, pwd=mongo_password,
-                            roles=[{"role": "readWrite", "db": db.name}])
-    try:
-        uri = _uri_with_credentials(make_settings().MONGODB_URI, mongo_user, mongo_password)
-        env = make_env(MONGODB_URI=uri)  # 앱 시작
-        password = "Pw-로그에남으면안됨-2020"
-        created = signup(env.client, email="log@example.com", password=password)
-        logged = login(env.client, "log@example.com", password)
-        assert logged.status_code == 200, logged.text
-        rotated = refresh(env.client, logged.json()["refresh_token"])
-        assert rotated.status_code == 200, rotated.text
-        r = rotated.json()
-        assert logout(env.client, r["access_token"], r["refresh_token"]).status_code == 204
-        health = env.client.get("/health")
-        assert health.status_code == 200, health.text
-        assert health.json() == {"status": "ok", "db": "ok"}
+def _connect_with_test_uri(monkeypatch, real_uri):
+    """앱 Settings에는 비밀번호 든 URI를 두고, 실제 연결만 테스트 URI로 하게 make_mongo_client를 감싼다.
 
-        secrets = {
-            "비밀번호": password,
-            "JWT_SECRET": env.settings.JWT_SECRET,
-            "MongoDB 비밀번호": mongo_password,
-        }
-        for i, body in enumerate((created, logged.json(), r)):
-            secrets[f"access 토큰 {i}"] = body["access_token"]
-            secrets[f"refresh 토큰 {i}"] = body["refresh_token"]
-        text = _log_text(caplog)
-        leaked = [name for name, value in secrets.items() if value and value in text]
-        assert leaked == [], f"로그에 비밀값이 남음: {leaked}"
-    finally:
-        try:
-            db.client.admin.command("dropUser", mongo_user)
-        except Exception:  # 정리 실패가 결과를 가리지 않게 한다
-            pass
+    main이 이름을 직접 가져다 쓰는 경우도 같이 바꾼다. 구현이 make_mongo_client를 거치지 않으면 연결되지 않는다.
+    """
+    import app.db as db_module
+    import app.main as main_module
+
+    original = db_module.make_mongo_client
+    used = []
+
+    def wrapped(settings, *args, **kwargs):
+        used.append(settings.MONGODB_URI)
+        return original(settings.model_copy(update={"MONGODB_URI": real_uri}), *args, **kwargs)
+
+    monkeypatch.setattr(db_module, "make_mongo_client", wrapped)
+    if hasattr(main_module, "make_mongo_client"):
+        monkeypatch.setattr(main_module, "make_mongo_client", wrapped)
+    return used
+
+
+# AC-020: DEBUG 로그에 비밀번호 원문·access·refresh 토큰·JWT_SECRET·MONGODB_URI 비밀번호가 없다
+def test_ac_020_secrets_not_logged(monkeypatch, make_env, make_settings, caplog):
+    caplog.set_level(logging.DEBUG)
+    mongo_password = f"MongoPw{uuid.uuid4().hex}"
+    secret_uri = f"mongodb://timeroom_app:{mongo_password}@127.0.0.1:27017/timeroom?replicaSet=rs0&authSource=admin"
+    used = _connect_with_test_uri(monkeypatch, make_settings().MONGODB_URI)
+
+    env = make_env(MONGODB_URI=secret_uri)  # 앱 시작
+    assert used and all(u == secret_uri for u in used), "앱이 make_mongo_client로 클라이언트를 만들지 않음"
+    password = "Pw-로그에남으면안됨-2020"
+    created = signup(env.client, email="log@example.com", password=password)
+    logged = login(env.client, "log@example.com", password)
+    assert logged.status_code == 200, logged.text
+    rotated = refresh(env.client, logged.json()["refresh_token"])
+    assert rotated.status_code == 200, rotated.text
+    r = rotated.json()
+    assert logout(env.client, r["access_token"], r["refresh_token"]).status_code == 204
+    health = env.client.get("/health")
+    assert health.status_code == 200, health.text
+    assert health.json() == {"status": "ok", "db": "ok"}
+
+    secrets = {
+        "비밀번호": password,
+        "JWT_SECRET": env.settings.JWT_SECRET,
+        "MongoDB 비밀번호": mongo_password,
+    }
+    for i, body in enumerate((created, logged.json(), r)):
+        secrets[f"access 토큰 {i}"] = body["access_token"]
+        secrets[f"refresh 토큰 {i}"] = body["refresh_token"]
+    text = _log_text(caplog)
+    leaked = [name for name, value in secrets.items() if value and value in text]
+    assert leaked == [], f"로그에 비밀값이 남음: {leaked}"
 
 
 # AC-020: 요청 처리 중 표식이 든 PyMongoError가 나면 500 INTERNAL_ERROR이고 로그에 표식과 traceback이 없다
+#         (서버 예외를 그대로 올리는 TestClient로, 처리기가 응답한 뒤 예외를 다시 던지는 구현도 잡는다)
 def test_ac_020_pymongo_error_not_logged(make_env, caplog, check_error):
     from pymongo.errors import PyMongoError
 
@@ -387,7 +459,7 @@ def test_ac_020_pymongo_error_not_logged(make_env, caplog, check_error):
 
     caplog.set_level(logging.DEBUG)
     marker = f"LEAK-MARKER-{uuid.uuid4().hex}"
-    env = make_env(raise_server_exceptions=False)
+    env = make_env(raise_server_exceptions=True)
 
     def broken_user():
         raise PyMongoError(f'E11000 duplicate key error dup key: {{ email: "{marker}@example.com" }}')
