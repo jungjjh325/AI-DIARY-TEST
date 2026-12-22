@@ -1,9 +1,6 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
-sqlalchemy>=2.0
-alembic>=1.13
-pymysql>=1.1
-cryptography>=42      # MySQL 8 기본 인증(caching_sha2_password)
+pymongo>=4.13,<5      # MongoDB (Async API). Atlas(mongodb+srv://)용 dnspython도 함께 설치된다
 pydantic>=2.5
 pydantic-settings>=2.3
 python-multipart>=0.0.9
