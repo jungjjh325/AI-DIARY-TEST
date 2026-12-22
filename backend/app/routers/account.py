@@ -51,22 +51,22 @@ def delete_me(user: User = Depends(get_current_user), db: Session = Depends(get_
 
 
 @protected.put("/survey", response_model=s.SurveyOut, tags=["survey"])
-def put_survey(body: s.SurveyIn, request: Request, background: BackgroundTasks,
-               user: User = Depends(get_current_user), db: Session = Depends(get_db),
-               llm=Depends(get_llm), now: datetime = Depends(get_now)):
+async def put_survey(body: s.SurveyIn, request: Request, background: BackgroundTasks,
+                     user: dict = Depends(get_current_user), db: AsyncDatabase = Depends(get_db),
+                     llm=Depends(get_llm), now: datetime = Depends(get_now)):
     """설문을 저장하고 임시 인격 생성을 시작한다(방 status=building). 다시 내면 인격을 새로 만들고 대화 기록을 지운다.
 
     생성이 끝났는지는 `GET /rooms/{room_id}`의 status로 확인한다.
     """
-    room = survey.submit_survey(db, user, body.answers, now)
-    background.add_task(persona.run_build, request.app.state.session_factory, llm, room.id)
-    return survey.survey_out(survey.get_survey(db, user), room)
+    survey_doc, room = await survey.submit_survey(db, user, body.answers, now)
+    background.add_task(persona.run_build, request.app.state.db, llm, room["_id"], room["build_id"])
+    return survey.survey_out(survey_doc, room)
 
 
 @protected.get("/survey", response_model=s.SurveyOut, tags=["survey"])
-def get_survey(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    row = survey.get_survey(db, user)
-    room = survey.survey_room(db, user)
+async def get_survey(user: dict = Depends(get_current_user), db: AsyncDatabase = Depends(get_db)):
+    row = await survey.get_survey(db, user)
+    room = await survey.survey_room(db, user)
     if row is None or room is None:
         raise AppError(404, "NOT_FOUND", "아직 설문을 내지 않았습니다.")
     return survey.survey_out(row, room)

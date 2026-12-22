@@ -1,14 +1,16 @@
 """가입 설문: 답 검증, 저장, 설문 방(임시 인격) 준비."""
 from datetime import datetime
 
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from bson import ObjectId
+from pymongo import ReturnDocument
+from pymongo.asynchronous.client_session import AsyncClientSession
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import DuplicateKeyError
 
 from app import schemas as s
 from app.core import meta_values
+from app.db import CHAT_MESSAGES, PERSONAS, ROOMS, SURVEYS, USERS, run_transaction
 from app.errors import AppError
-from app.models import ChatMessage, Persona, Room, Survey, User
-from app.services.auth import from_db_time, to_db_time
 
 SURVEY_ROOM_SEQ = 1
 MAX_ANSWER_CHARS = 500  # 답 하나의 최대 글자 수 (프롬프트가 너무 길어지지 않게)
@@ -39,41 +41,56 @@ def validate_answers(answers: dict, questions: list[dict]) -> None:
                 raise _invalid(f"{q['id']}는 선택지 중 하나여야 함")
 
 
-def get_survey(db: Session, user: User) -> Survey | None:
-    return db.scalar(select(Survey).where(Survey.user_id == user.id))
+async def get_survey(db: AsyncDatabase, user: dict) -> dict | None:
+    return await db[SURVEYS].find_one({"user_id": user["_id"]})
 
 
-def survey_room(db: Session, user: User) -> Room | None:
-    return db.scalar(select(Room).where(Room.user_id == user.id, Room.kind == "survey", Room.seq == SURVEY_ROOM_SEQ))
+async def survey_room(db: AsyncDatabase, user: dict) -> dict | None:
+    return await db[ROOMS].find_one({"user_id": user["_id"], "kind": "survey", "seq": SURVEY_ROOM_SEQ})
 
 
-def submit_survey(db: Session, user: User, answers: dict, now: datetime) -> Room:
-    """설문을 저장(다시 내면 덮어씀)하고 설문 방을 building으로 만든다.
+# 동시 제출 때 upsert가 겹치면 나는 중복 키 (트랜잭션 전체를 한 번 더 실행하면 기존 문서를 갱신한다)
+_RETRY_KEYS = ({"user_id": 1}, {"user_id": 1, "kind": 1, "seq": 1})
 
-    다시 낸 경우 같은 방을 쓰고, 그 방의 프로필과 대화 기록은 지운다. 생성은 호출한 쪽이 백그라운드로 시작한다.
+
+async def submit_survey(db: AsyncDatabase, user: dict, answers: dict, now: datetime) -> tuple[dict, dict]:
+    """설문을 저장(다시 내면 덮어씀)하고 설문 방을 building으로 만든다. (설문 문서, 방 문서)를 돌려준다.
+
+    다시 낸 경우 같은 방을 쓰고, 그 방의 인격과 대화 기록은 지운다. 생성은 호출한 쪽이 백그라운드로 시작한다.
     """
     validate_answers(answers, meta_values.SURVEY_QUESTIONS)
-    when = to_db_time(now)
-    survey = get_survey(db, user)
-    if survey is None:
-        survey = Survey(user_id=user.id, answers=answers, created_at=when)
-        db.add(survey)
-    else:
-        survey.answers = answers
-        survey.created_at = when
-    room = survey_room(db, user)
-    if room is None:
-        room = Room(user_id=user.id, kind="survey", seq=SURVEY_ROOM_SEQ, created_at=when)
-        db.add(room)
-        db.flush()
-    else:
-        db.execute(delete(ChatMessage).where(ChatMessage.room_id == room.id))
-        db.execute(delete(Persona).where(Persona.room_id == room.id))
-    room.status = "building"
-    room.period_start = room.period_end = when.date()
-    db.commit()
-    return room
+    day = now.date().isoformat()
+
+    async def _txn(session: AsyncClientSession) -> tuple[dict, dict]:
+        # 사용자 문서에 실제로 써서 탈퇴 트랜잭션과 충돌하게 한다. 그 사이 탈퇴했으면 아무것도 만들지 않는다
+        bumped = await db[USERS].update_one({"_id": user["_id"]}, {"$inc": {"rev": 1}}, session=session)
+        if bumped.matched_count == 0:
+            raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
+        survey = await db[SURVEYS].find_one_and_update(
+            {"user_id": user["_id"]},
+            {"$set": {"answers": answers, "created_at": now}},
+            upsert=True, return_document=ReturnDocument.AFTER, session=session,
+        )
+        room = await db[ROOMS].find_one_and_update(
+            {"user_id": user["_id"], "kind": "survey", "seq": SURVEY_ROOM_SEQ},
+            {
+                "$setOnInsert": {"created_at": now},
+                "$set": {"status": "building", "period_start": day, "period_end": day, "build_id": ObjectId()},
+                "$inc": {"rev": 1, "chat_gen": 1},
+            },
+            upsert=True, return_document=ReturnDocument.AFTER, session=session,
+        )
+        await db[PERSONAS].delete_many({"room_id": room["_id"]}, session=session)
+        await db[CHAT_MESSAGES].delete_many({"room_id": room["_id"]}, session=session)
+        return survey, room
+
+    try:
+        return await run_transaction(db, _txn)
+    except DuplicateKeyError as exc:
+        if (exc.details or {}).get("keyPattern") not in _RETRY_KEYS:
+            raise
+        return await run_transaction(db, _txn)
 
 
-def survey_out(survey: Survey, room: Room) -> s.SurveyOut:
-    return s.SurveyOut(answers=survey.answers, created_at=from_db_time(survey.created_at), room_id=room.id)
+def survey_out(survey: dict, room: dict) -> s.SurveyOut:
+    return s.SurveyOut(answers=survey["answers"], created_at=survey["created_at"], room_id=str(room["_id"]))
