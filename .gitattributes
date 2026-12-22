@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# 윈도우 실행 파일은 CRLF로 (dev/windows)
+*.bat text eol=crlf
+*.ps1 text eol=crlf
