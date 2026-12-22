@@ -25,12 +25,14 @@
     }
   },
   "build": {
-    "currentTask": "T-002",
+    "currentTask": "T-003",
     "attempts": {
-      "T-001": 1
+      "T-001": 1,
+      "T-002": 1
     },
     "completed": [
-      "T-001"
+      "T-001",
+      "T-002"
     ]
   },
   "verify": {

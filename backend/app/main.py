@@ -1,5 +1,6 @@
 """앱 팩토리."""
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI
@@ -7,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.llm import LLMClient, make_llm
 from app.config import Settings, get_settings
-from app.db import make_engine, make_session_factory
+from app.db import _try_ensure_indexes, make_mongo_client
 from app.errors import register_error_handlers
 from app.routers import account, couple, diaries, health, meta, rooms
 
@@ -27,6 +28,22 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """앱 시작 때 MongoDB 클라이언트를 만들고 인덱스를 준비한다. 종료 때 클라이언트를 닫는다.
+
+    인덱스 생성이 실패해도(DB에 닿지 않음) 앱은 뜨고, 요청 때 get_db가 다시 시도한다.
+    """
+    settings = app.state.settings
+    app.state.mongo = make_mongo_client(settings)
+    app.state.db = app.state.mongo[settings.MONGODB_DB]
+    app.state.indexes_ready = await _try_ensure_indexes(app)
+    try:
+        yield
+    finally:
+        await app.state.mongo.close()
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -35,10 +52,8 @@ def create_app(
 ) -> FastAPI:
     """llm·clock은 테스트에서 가짜 LLM과 고정 시각을 넣을 때 쓴다."""
     settings = settings or get_settings()
-    app = FastAPI(title="TimeRoom API", version="0.1.0", description=DESCRIPTION)
+    app = FastAPI(title="TimeRoom API", version="0.1.0", description=DESCRIPTION, lifespan=lifespan)
     app.state.settings = settings
-    app.state.engine = make_engine(settings.DATABASE_URL)
-    app.state.session_factory = make_session_factory(app.state.engine)
     app.state.llm = llm or make_llm(settings)
     app.state.clock = clock or _utcnow
 

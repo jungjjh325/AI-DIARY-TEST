@@ -37,7 +37,7 @@ class RefreshIn(_Model):
 
 
 class User(_Model):
-    id: int
+    id: str = Field(description="사용자 ID (24자 hex 문자열)")
     email: str
     nickname: str
     created_at: datetime
@@ -76,7 +76,7 @@ class SurveyIn(_Model):
 class SurveyOut(_Model):
     answers: dict[str, str | list[str]]
     created_at: datetime
-    room_id: int = Field(description="설문으로 만든 임시 인격 방")
+    room_id: str = Field(description="설문으로 만든 임시 인격 방 ID (24자 hex 문자열)")
 
 
 # ----- 미디어 -----
@@ -126,7 +126,7 @@ class Progress(_Model):
 
 
 class RoomOut(_Model):
-    id: int
+    id: str = Field(description="방 ID (24자 hex 문자열)")
     kind: RoomKind
     seq: int
     status: RoomStatus
@@ -155,7 +155,7 @@ class ChatReply(_Model):
 
 
 class ChatMessageOut(_Model):
-    id: int
+    id: str = Field(description="메시지 ID (24자 hex 문자열)")
     role: ChatRole
     content: str
     mood: Emotion | None

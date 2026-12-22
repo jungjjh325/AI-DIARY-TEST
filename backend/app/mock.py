@@ -14,13 +14,18 @@ MOCK_HEADER = "X-Mock"
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
 
 
+def mock_id(n: int) -> str:
+    """사용자·방·메시지 ID 예시 (실제 API와 같은 24자 hex 문자열)."""
+    return f"{n:024x}"
+
+
 def mark_mock(response: Response) -> None:
     """라우터 의존성: 정상 응답에 X-Mock 헤더를 붙인다 (에러 응답에는 붙지 않는다)."""
     response.headers[MOCK_HEADER] = "true"
 
 
 def user() -> s.User:
-    return s.User(id=1, email="user@example.com", nickname="하루", created_at=NOW)
+    return s.User(id=mock_id(1), email="user@example.com", nickname="하루", created_at=NOW)
 
 
 def tokens() -> s.TokenPair:
@@ -52,14 +57,14 @@ def diary(day: date = date(2026, 1, 15), content: str = SAMPLE_CONTENT, emotion:
 def rooms(required: int) -> list[s.RoomOut]:
     return [
         # 설문 방: 설문 1개로 완성
-        s.RoomOut(id=1, kind="survey", seq=1, status="built", progress=s.Progress(count=1, required=1),
+        s.RoomOut(id=mock_id(1), kind="survey", seq=1, status="built", progress=s.Progress(count=1, required=1),
                   period_start=date(2026, 1, 1), period_end=date(2026, 1, 1),
                   profile_summary="설문으로 만든 임시 인격이에요.", created_at=NOW),
-        s.RoomOut(id=2, kind="diary", seq=1, status="built",
+        s.RoomOut(id=mock_id(2), kind="diary", seq=1, status="built",
                   progress=s.Progress(count=required, required=required),
                   period_start=date(2026, 1, 2), period_end=date(2026, 1, 11),
                   profile_summary="산책과 빵을 좋아하고 과제에 쫓기던 1월 초의 나.", created_at=NOW),
-        s.RoomOut(id=3, kind="diary", seq=2, status="collecting",
+        s.RoomOut(id=mock_id(3), kind="diary", seq=2, status="collecting",
                   progress=s.Progress(count=min(4, required), required=required),
                   period_start=None, period_end=None, profile_summary=None, created_at=NOW),
     ]
@@ -77,8 +82,9 @@ def chat_reply() -> s.ChatReply:
 def chat_history() -> list[s.ChatMessageOut]:
     reply = chat_reply()
     return [
-        s.ChatMessageOut(id=1, role="user", content="그때 무슨 일 있었어?", mood="기쁨", evidence=[], created_at=NOW),
-        s.ChatMessageOut(id=2, role="assistant", content=reply.reply, mood="기쁨", evidence=reply.evidence,
+        s.ChatMessageOut(id=mock_id(1), role="user", content="그때 무슨 일 있었어?", mood="기쁨", evidence=[],
+                         created_at=NOW),
+        s.ChatMessageOut(id=mock_id(2), role="assistant", content=reply.reply, mood="기쁨", evidence=reply.evidence,
                          created_at=NOW + timedelta(seconds=3)),
     ]
 
