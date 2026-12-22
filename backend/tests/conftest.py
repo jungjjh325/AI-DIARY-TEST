@@ -286,13 +286,14 @@ def _insert_fixed_user(app, env):
 def open_client(_mongo_env):
     """앱으로 TestClient를 열고(lifespan 실행) 고정 사용자를 넣는다. 테스트가 끝나면 DB를 지우기 전에 닫는다."""
 
-    def _open(app, *, raise_server_exceptions=True):
+    def _open(app, *, raise_server_exceptions=True, insert_fixed_user=True):
         from fastapi.testclient import TestClient
 
         client = TestClient(app, raise_server_exceptions=raise_server_exceptions)
         client.__enter__()
         _mongo_env.stack.callback(client.__exit__, None, None, None)
-        _insert_fixed_user(app, _mongo_env)
+        if insert_fixed_user:  # 고정 사용자가 필요 없는 테스트는 끄면 별도 DB 접속도 하지 않는다
+            _insert_fixed_user(app, _mongo_env)
         return client
 
     return _open
@@ -317,8 +318,9 @@ def make_app(make_settings):
 def make_client(make_app, open_client):
     """TestClient 팩토리. raise_server_exceptions=False면 서버 예외를 500 응답으로 받는다."""
 
-    def _make(settings=None, *, raise_server_exceptions=True, **overrides):
-        return open_client(make_app(settings, **overrides), raise_server_exceptions=raise_server_exceptions)
+    def _make(settings=None, *, raise_server_exceptions=True, insert_fixed_user=True, **overrides):
+        return open_client(make_app(settings, **overrides), raise_server_exceptions=raise_server_exceptions,
+                           insert_fixed_user=insert_fixed_user)
 
     return _make
 
@@ -343,10 +345,12 @@ class Clock:
 def make_env(make_settings, open_client):
     """가짜 LLM(응답 목록)·가변 시계를 주입한 앱과 TestClient 팩토리 (호출은 테스트 안에서).
 
-    llm을 직접 넘기면 그것을 쓴다. 나머지 키워드는 Settings 값으로 넘긴다.
+    llm을 직접 넘기면 그것을 쓴다. insert_fixed_user=False면 고정 사용자를 넣지 않는다.
+    나머지 키워드는 Settings 값으로 넘긴다.
     """
 
-    def _make(responses=None, *, now=None, llm=None, raise_server_exceptions=True, **overrides):
+    def _make(responses=None, *, now=None, llm=None, raise_server_exceptions=True, insert_fixed_user=True,
+              **overrides):
         from app.adapters.llm.fake import FakeLLM
         from app.main import create_app
 
@@ -354,7 +358,8 @@ def make_env(make_settings, open_client):
         clock = Clock(now or FIXED_NOW)
         settings = make_settings(**overrides)
         app = create_app(settings, llm=llm, clock=clock)
-        client = open_client(app, raise_server_exceptions=raise_server_exceptions)
+        client = open_client(app, raise_server_exceptions=raise_server_exceptions,
+                             insert_fixed_user=insert_fixed_user)
         return SimpleNamespace(client=client, app=app, llm=llm, clock=clock, settings=settings)
 
     return _make

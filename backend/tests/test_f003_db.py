@@ -189,52 +189,59 @@ def test_ac_002_env_example_keys():
     assert "DATABASE_URL" not in text
 
 
-def compose_port_mappings(text):
-    """docker-compose.yml의 ports 항목 값만 뽑는다 (주석 무시, 인라인 목록과 블록 목록 모두)."""
-    mappings = []
-    lines = [line.split(" #", 1)[0].rstrip() for line in text.splitlines()]
-    lines = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
-    for i, line in enumerate(lines):
-        m = re.match(r"^(\s*)ports:\s*(.*)$", line)
-        if not m:
-            continue
-        indent, rest = len(m.group(1)), m.group(2).strip()
-        if rest:  # ports: ["a", "b"]
-            assert rest.startswith("[") and rest.endswith("]"), f"알 수 없는 ports 형식: {rest}"
-            mappings += [v.strip().strip("'\"") for v in rest[1:-1].split(",") if v.strip()]
-            continue
-        for item in lines[i + 1:]:
-            item_indent = len(item) - len(item.lstrip())
-            if item_indent <= indent and not item.lstrip().startswith("-"):
-                break
-            if item_indent < indent:
-                break
-            entry = item.strip()
-            if not entry.startswith("-"):
-                break
-            value = entry[1:].strip()
-            assert not value.startswith(("target", "published")), "긴 형식 ports는 쓰지 않는다"
-            mappings.append(value.strip("'\""))
-    return mappings
+def normalize_port(entry):
+    """compose ports 항목(짧은 형식 문자열·긴 형식 dict)을 (host_ip, published, target)으로 맞춘다.
+
+    host_ip가 비어 있으면 모든 주소에 연다는 뜻이다.
+    """
+    if isinstance(entry, dict):
+        return (str(entry.get("host_ip", "")), str(entry.get("published", "")), str(entry.get("target", "")))
+    value = str(entry).split("/", 1)[0]  # "/tcp" 같은 프로토콜 표기는 뗀다
+    parts = value.rsplit(":", 2)
+    if len(parts) == 3:
+        return tuple(parts)
+    if len(parts) == 2:
+        return ("", parts[0], parts[1])
+    return ("", "", parts[0])
 
 
-# AC-002: docker-compose.yml은 MySQL 대신 replica set MongoDB를 정의하고, 포트는 127.0.0.1:27017:27017 하나만 연다
+def image_of(svc):
+    return str((svc or {}).get("image", "")).lower()
+
+
+def mongo_services(text):
+    """docker-compose.yml을 읽어 MongoDB 이미지를 쓰는 서비스들을 {이름: 정의}로 돌려준다.
+
+    yaml(PyYAML)은 requirements의 uvicorn[standard]가 함께 설치하는 패키지다.
+    """
+    import yaml
+
+    data = yaml.safe_load(text) or {}
+    services = data.get("services") or {}
+    mongos = {name: svc for name, svc in services.items() if image_of(svc).startswith("mongo")}
+    return mongos, services
+
+
+# AC-002: docker-compose.yml은 MySQL 대신 replica set MongoDB 서비스를 정의하고,
+#         그 서비스의 포트는 127.0.0.1:27017:27017 하나만 연다
 def test_ac_002_docker_compose_mongo_replica_set():
-    # 파서 자체 점검: 모든 주소에 여는 매핑은 따로 잡히고, 주석 속 값은 무시된다
-    sample = (
-        "services:\n  mongo:\n    image: mongo:8.0\n    # ports: [\"127.0.0.1:27017:27017\"]\n"
-        "    ports:\n      - \"127.0.0.1:27017:27017\"\n      - \"0.0.0.0:27017:27017\"  # 공개\n"
-        "    volumes: [mongo-data:/data/db]\n"
-    )
-    assert compose_port_mappings(sample) == ["127.0.0.1:27017:27017", "0.0.0.0:27017:27017"]
-    assert compose_port_mappings('services:\n  m:\n    ports: ["27017:27017"]\n') == ["27017:27017"]
+    # 정규화 자체 점검: 짧은 형식·긴 형식은 같은 값, 모든 주소에 여는 매핑은 구분된다
+    assert normalize_port("127.0.0.1:27017:27017") == ("127.0.0.1", "27017", "27017")
+    assert normalize_port({"target": 27017, "published": "27017", "host_ip": "127.0.0.1"}) == (
+        "127.0.0.1", "27017", "27017")
+    assert normalize_port("27017:27017") == ("", "27017", "27017")
+    assert normalize_port("0.0.0.0:27017:27017") == ("0.0.0.0", "27017", "27017")
 
     text = (BACKEND_DIR / "docker-compose.yml").read_text(encoding="utf-8")
-    code = "\n".join(line.split(" #", 1)[0] for line in text.splitlines() if not line.lstrip().startswith("#"))
-    assert "mysql" not in code.lower()
-    assert re.search(r"image:\s*['\"]?mongo", code), "MongoDB 이미지가 없음"
-    assert "--replSet" in code
-    assert compose_port_mappings(text) == ["127.0.0.1:27017:27017"]
+    mongos, services = mongo_services(text)
+    assert not any("mysql" in image_of(svc) for svc in services.values()), "MySQL 서비스가 남음"
+    assert len(mongos) == 1, f"MongoDB 서비스가 하나가 아님: {list(mongos)}"
+    svc = next(iter(mongos.values()))
+    command = svc.get("command", "")
+    command_text = " ".join(map(str, command)) if isinstance(command, list) else str(command)
+    assert "--replSet" in command_text, "MongoDB 서비스가 replica set 옵션으로 실행되지 않음"
+    ports = [normalize_port(p) for p in svc.get("ports") or []]
+    assert ports == [("127.0.0.1", "27017", "27017")], ports
 
 
 # ---------------------------------------------------------------------------

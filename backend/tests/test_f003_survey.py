@@ -137,6 +137,20 @@ def get_room(env, headers, room_id):
     return res.json()
 
 
+LETTER_ROOM_ID = "abcdef0123456789abcdef01"  # 영문자가 반드시 들어 있는 고정 ObjectId (대문자 경계 검사용)
+
+
+def add_letter_room(env, db, headers, room_id, status="failed"):
+    """본인 설문 방 문서를 복사해 영문자가 든 고정 _id의 본인 방을 하나 더 만든다. 소문자 ID로는 조회된다."""
+    doc = db["rooms"].find_one({"_id": oid(room_id)})
+    assert doc is not None
+    doc.update({"_id": oid(LETTER_ROOM_ID), "seq": 99, "status": status})
+    db["rooms"].insert_one(doc)
+    assert LETTER_ROOM_ID.upper() != LETTER_ROOM_ID
+    assert env.client.get(f"{PREFIX}/rooms/{LETTER_ROOM_ID}", headers=headers).status_code == 200  # 대조
+    return LETTER_ROOM_ID.upper()
+
+
 def user_id_of(headers, env):
     """헤더의 사용자 ID (로그인 응답 대신 /rooms 등을 거치지 않으려고 토큰의 sub를 읽는다)."""
     import jwt
@@ -165,14 +179,14 @@ def test_ac_007_room_ids_are_object_id_strings(make_env, mongo_db):
 
 # AC-007 (실패 경로): 형식이 틀린 ID·없는 ObjectId·남의 방 ID로 GET /rooms/{id}를 부르면 404 NOT_FOUND
 @pytest.mark.parametrize("kind", ["number", "not-an-id", "uppercase", "missing", "others"])
-def test_ac_007_bad_room_id_not_found(make_env, check_error, kind):
+def test_ac_007_bad_room_id_not_found(make_env, mongo_db, check_error, kind):
     env = make_env()
     headers, my_room, _ = user_with_room(env, email="me@example.com")
     _, others_room, _ = user_with_room(env, email="other@example.com")
     if kind == "uppercase":
-        assert my_room.upper() != my_room, "대문자로 바꿔도 같은 ID (테스트 전제)"
-    target = {"number": "123", "not-an-id": "not-an-id", "uppercase": my_room.upper(), "missing": new_oid_hex(),
-              "others": others_room}[kind]
+        target = add_letter_room(env, mongo_db(), headers, my_room)
+    else:
+        target = {"number": "123", "not-an-id": "not-an-id", "missing": new_oid_hex(), "others": others_room}[kind]
     res = env.client.get(f"{PREFIX}/rooms/{target}", headers=headers)
     assert res.status_code == 404, res.text
     check_error(res.json(), "NOT_FOUND")
@@ -184,10 +198,11 @@ def test_ac_007_bad_room_id_not_found(make_env, check_error, kind):
 def test_ac_007_bad_id_on_chat_and_build_paths(make_env, mongo_db, check_error, case):
     env = make_env()
     headers, room_id, _ = user_with_room(env)
-    bad_id = room_id.upper() if case == "uppercase" else case
-    assert bad_id != room_id
     if case == "uppercase":
-        set_room_status(mongo_db(), room_id, "failed")  # 대문자 ID가 통하면 build가 202가 되도록 만든다
+        # failed 상태라 대문자 ID가 통하면 build가 202가 된다
+        bad_id = add_letter_room(env, mongo_db(), headers, room_id, status="failed")
+    else:
+        bad_id = case
     calls = [
         ("POST", f"/rooms/{bad_id}/chat", {"message": "안녕", "mood": "평온"}),
         ("GET", f"/rooms/{bad_id}/chat", None),
@@ -276,18 +291,23 @@ def test_ac_012_resubmit_failure_rolls_back(monkeypatch, make_env, mongo_db, che
     assert len(before["chat_messages"]) == 4 and len(before["personas"]) == 1
     builds_before = len(build_calls(env.llm))
 
-    original = AsyncCollection.delete_many
+    originals = {name: getattr(AsyncCollection, name) for name in ("delete_many", "bulk_write")}
     injected = []
 
-    async def failing_delete_many(coll, *args, **kwargs):
-        if coll.name == "chat_messages":  # 컬렉션 이름으로만 고른다 (구현 구조에 묶지 않음)
-            injected.append(coll.name)
-            raise OperationFailure("테스트: 대화 기록 삭제 실패 주입")
-        return await original(coll, *args, **kwargs)
+    def make_failing(name):
+        async def failing(coll, *args, **kwargs):
+            if coll.name == "chat_messages":  # 컬렉션 이름으로만 고른다 (구현 구조에 묶지 않음)
+                injected.append((coll.name, name))
+                raise OperationFailure("테스트: 대화 기록 삭제 실패 주입")
+            return await originals[name](coll, *args, **kwargs)
 
-    monkeypatch.setattr(AsyncCollection, "delete_many", failing_delete_many)
+        return failing
+
+    for name in originals:
+        monkeypatch.setattr(AsyncCollection, name, make_failing(name))
     res = env.client.put(f"{PREFIX}/survey", json={"answers": make_answers(env.client, "B")}, headers=headers)
-    monkeypatch.setattr(AsyncCollection, "delete_many", original)
+    for name, original in originals.items():
+        monkeypatch.setattr(AsyncCollection, name, original)
 
     assert injected, "재제출이 대화 기록 삭제 단계까지 가지 않음"
     assert res.status_code == 500, res.text
@@ -305,6 +325,7 @@ def test_ac_012_resubmit_failure_rolls_back(monkeypatch, make_env, mongo_db, che
 # AC-013: 같은 토큰으로 PUT /survey를 동시에 2번 보내도(두 요청이 모두 설문 저장 서비스에 들어간 뒤 진행)
 #         500이 아니고 같은 room_id, 그 ID가 DB의 유일한 설문 방 _id이며 설문·설문 방 문서는 1개씩
 def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
+    import app.routers.account as account_module  # 라우터를 먼저 불러 직접 참조 여부를 확인한다
     import app.services.survey as survey_module
 
     original = survey_module.submit_survey
@@ -326,6 +347,8 @@ def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
         return await original(*args, **kwargs)
 
     monkeypatch.setattr(survey_module, "submit_survey", synchronized)
+    if getattr(account_module, "submit_survey", None) is original:  # from ... import submit_survey 방식도 막는다
+        monkeypatch.setattr(account_module, "submit_survey", synchronized)
     env = make_env(raise_server_exceptions=False)
     tokens = signup(env.client)
     headers = bearer(tokens["access_token"])
@@ -334,8 +357,12 @@ def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
     def submit(_):
         return env.client.put(f"{PREFIX}/survey", json={"answers": answers}, headers=headers)
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(submit, range(2)))
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        futures = [pool.submit(submit, i) for i in range(2)]
+        results = [f.result(timeout=60) for f in futures]  # 요청 자체가 멈춰도 전체 시간을 제한한다
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     assert gate["entered"] == 2, f"설문 저장 서비스에 들어간 요청 수: {gate['entered']}"
     assert not gate["timed_out"], "두 요청이 동시에 서비스에 들어가지 않음"

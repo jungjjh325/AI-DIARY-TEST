@@ -292,7 +292,7 @@ def test_ac_009_rotate_failure_keeps_old_token(monkeypatch, make_env, mongo_db, 
     env = make_env(raise_server_exceptions=False)
     signup(env.client)
     old = login(env.client).json()
-    fault = CollectionFault(monkeypatch, "refresh_tokens", ["insert_one", "insert_many"])
+    fault = CollectionFault(monkeypatch, "refresh_tokens", ["insert_one", "insert_many", "bulk_write"])
 
     fault.armed = True
     res = refresh(env.client, old["refresh_token"])
@@ -362,7 +362,7 @@ def test_ac_011_delete_failure_rolls_back(monkeypatch, make_env, mongo_db):
     assert all(before[name] >= 1 for name in USER_COLLECTIONS), before
 
     original = users_module._delete_step
-    steps = []
+    steps = []  # 호출된 삭제 단계 (트랜잭션 재시도 시 처음 단계부터 다시 기록된다)
 
     async def failing(*args, **kwargs):
         collection = kwargs["collection"] if "collection" in kwargs else args[2]
@@ -379,8 +379,19 @@ def test_ac_011_delete_failure_rolls_back(monkeypatch, make_env, mongo_db):
     assert set(body) == {"error"}, body
     assert isinstance(body["error"].get("code"), str) and body["error"]["code"]
     assert HANGUL_RE.search(body["error"].get("message", ""))
-    # 설계(DELETE_ORDER)의 순서대로 마지막 users 단계까지 갔다
-    assert steps == ["chat_messages", "personas", "rooms", "surveys", "refresh_tokens", "users"], steps
+    # 시도별로 나눈다: 각 시도는 첫 단계(chat_messages)부터 시작한다. 트랜잭션 재시도는 허용한다.
+    expected = ["chat_messages", "personas", "rooms", "surveys", "refresh_tokens", "users"]
+    attempts = []
+    for step in steps:
+        if step == expected[0] or not attempts:
+            attempts.append([])
+        attempts[-1].append(step)
+    assert attempts, "삭제 단계가 호출되지 않음"
+    # 마지막 시도는 설계(DELETE_ORDER) 순서대로 마지막 users 단계까지 갔다
+    assert attempts[-1] == expected, steps
+    # 그 전 시도들은 같은 순서의 앞부분까지만 진행됐다
+    for attempt in attempts[:-1]:
+        assert attempt == expected[:len(attempt)], steps
 
     assert user_counts(db, user_id, rooms) == before
     monkeypatch.setattr(users_module, "_delete_step", original)
@@ -395,25 +406,28 @@ def _log_text(caplog):
     return caplog.text + "\n" + "\n".join(r.getMessage() for r in caplog.records)
 
 
-def _connect_with_test_uri(monkeypatch, real_uri):
-    """앱 Settings에는 비밀번호 든 URI를 두고, 실제 연결만 테스트 URI로 하게 make_mongo_client를 감싼다.
+def _connect_with_test_uri(monkeypatch, secret_uri, real_uri):
+    """make_mongo_client에는 비밀번호 든 Settings가 그대로 들어가게 두고, 그 안에서 pymongo AsyncMongoClient를
+    만드는 순간에만 연결 대상 URI를 테스트 URI로 바꾼다 (app.db가 참조하는 AsyncMongoClient 이름을 감싼다).
 
-    main이 이름을 직접 가져다 쓰는 경우도 같이 바꾼다. 구현이 make_mongo_client를 거치지 않으면 연결되지 않는다.
+    그래서 make_mongo_client 안에서 settings.MONGODB_URI를 로그에 남기면 비밀번호가 잡힌다.
     """
     import app.db as db_module
-    import app.main as main_module
 
-    original = db_module.make_mongo_client
-    used = []
+    real_client = db_module.AsyncMongoClient
+    redirected = []
 
-    def wrapped(settings, *args, **kwargs):
-        used.append(settings.MONGODB_URI)
-        return original(settings.model_copy(update={"MONGODB_URI": real_uri}), *args, **kwargs)
+    def client_factory(*args, **kwargs):
+        if args and args[0] == secret_uri:
+            args = (real_uri, *args[1:])
+            redirected.append(True)
+        elif kwargs.get("host") == secret_uri:
+            kwargs = {**kwargs, "host": real_uri}
+            redirected.append(True)
+        return real_client(*args, **kwargs)
 
-    monkeypatch.setattr(db_module, "make_mongo_client", wrapped)
-    if hasattr(main_module, "make_mongo_client"):
-        monkeypatch.setattr(main_module, "make_mongo_client", wrapped)
-    return used
+    monkeypatch.setattr(db_module, "AsyncMongoClient", client_factory)
+    return redirected
 
 
 # AC-020: DEBUG 로그에 비밀번호 원문·access·refresh 토큰·JWT_SECRET·MONGODB_URI 비밀번호가 없다
@@ -421,10 +435,11 @@ def test_ac_020_secrets_not_logged(monkeypatch, make_env, make_settings, caplog)
     caplog.set_level(logging.DEBUG)
     mongo_password = f"MongoPw{uuid.uuid4().hex}"
     secret_uri = f"mongodb://timeroom_app:{mongo_password}@127.0.0.1:27017/timeroom?replicaSet=rs0&authSource=admin"
-    used = _connect_with_test_uri(monkeypatch, make_settings().MONGODB_URI)
+    redirected = _connect_with_test_uri(monkeypatch, secret_uri, make_settings().MONGODB_URI)
 
-    env = make_env(MONGODB_URI=secret_uri)  # 앱 시작
-    assert used and all(u == secret_uri for u in used), "앱이 make_mongo_client로 클라이언트를 만들지 않음"
+    # 앱 시작. 직접 가입하므로 고정 사용자를 넣지 않는다 (비밀번호 URI로 테스트가 따로 접속하지 않게)
+    env = make_env(MONGODB_URI=secret_uri, insert_fixed_user=False)
+    assert redirected, "앱이 비밀번호 든 URI로 app.db의 AsyncMongoClient를 만들지 않음"
     password = "Pw-로그에남으면안됨-2020"
     created = signup(env.client, email="log@example.com", password=password)
     logged = login(env.client, "log@example.com", password)
