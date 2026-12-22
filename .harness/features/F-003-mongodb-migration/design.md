@@ -46,6 +46,7 @@ backend/
 9. **인격 생성 백그라운드**: 지금처럼 FastAPI `BackgroundTasks`. `async def run_build(db, llm, room_id, build_id)`를 등록하면 응답 후 같은 이벤트 루프에서 실행되고, TestClient에서는 요청 함수가 돌아오기 전에 끝난다(F-002 테스트 전제 유지). 세션 팩토리 대신 `app.state.db`(AsyncDatabase)를 넘긴다.
 10. **오래된 생성 결과 버리기**: 방 문서에 내부 필드 `build_id`(ObjectId)를 둔다. 설문 제출·`/build` 요청 때마다 새 값을 넣고, `run_build`는 결과 저장 시 `status="building"` 이고 `build_id`가 같을 때만 저장한다(F-002의 "설문 답·작성 시각 비교"를 대체). 대화 저장 때는 persona `_id`가 LLM 호출 전과 같은지 확인한다(F-002의 `built_at` 비교 대체). `build_id`는 응답에 나오지 않는다.
 11. **로그**: 앱은 URI를 로그에 남길 때 `redact_uri()`만 쓴다. `create_app()`에서 `logging.getLogger("pymongo").setLevel(logging.WARNING)` — pymongo DEBUG 명령 로그에는 문서 내용(설문 답·대화·해시)이 담기므로 끈다(AC-020, 일기·LLM 응답 로그 금지 규칙).
+12. **이메일 부분 고유 인덱스**: `users_email_unique`는 `email`이 문자열인 문서에만 적용한다(`partialFilterExpression={"email": {"$type": "string"}}`). 2단계에서 이메일 없는 카카오 사용자가 여러 명 생겨도 중복 키 오류가 나지 않게 하려는 것이다. 이메일이 없는 사용자는 `email` 필드를 **아예 두지 않는다**(`null`을 넣지 않음). 이메일이 있는 문서끼리는 지금처럼 중복을 막는다(AC-004 그대로). 로그인 조회는 `find_one({"email": <소문자 문자열>})`이므로 이 인덱스를 그대로 탄다. 새 DB에서 시작하므로 같은 이름의 기존 인덱스와 옵션이 충돌할 일은 없다.
 
 ### 테스트 파일 계획 (tests.dir = backend/tests)
 
@@ -121,6 +122,7 @@ ROOMS = "rooms"; PERSONAS = "personas"; CHAT_MESSAGES = "chat_messages"
 def make_mongo_client(settings) -> AsyncMongoClient
     # AsyncMongoClient(uri, tz_aware=True, tzinfo=UTC, serverSelectionTimeoutMS=..., connectTimeoutMS=..., appname="timeroom")
 async def ensure_indexes(db: AsyncDatabase) -> None          # 멱등 (create_index, 같은 이름·같은 키)
+    # users_email_unique: unique=True, partialFilterExpression={"email": {"$type": "string"}}
 async def run_transaction(db: AsyncDatabase, fn: Callable[[AsyncClientSession], Awaitable[T]]) -> T
     # async with db.client.start_session() as s: return await s.with_transaction(fn)
     # fn은 재시도될 수 있으므로 ObjectId 생성 등은 fn 안에서 한다. fn 안의 모든 연산에 session=s를 넘긴다
@@ -222,7 +224,7 @@ API 계약 변경(프론트 공유 필요): `user.id`, `room_id`, 방 `id`, 대�
 
 | 컬렉션 | 문서 | 인덱스 |
 |---|---|---|
-| `users` | `_id`, `email`(소문자), `password_hash`(argon2), `nickname`, `created_at` | `email` 고유 (`users_email_unique`) |
+| `users` | `_id`, `email`(소문자, 이메일 가입 사용자만), `password_hash`(argon2), `nickname`, `created_at` | `email` 부분 고유 (`users_email_unique`, `partialFilterExpression={"email": {"$type": "string"}}`) |
 | `refresh_tokens` | `_id`, `user_id`(ObjectId), `token_hash`(sha256 hex), `expires_at`, `revoked_at`(null 또는 시각) | `token_hash` 고유, `expires_at` TTL `expireAfterSeconds=0`, `user_id` |
 | `surveys` | `_id`, `user_id`, `answers`(dict), `created_at` | `user_id` 고유 |
 | `rooms` | `_id`, `user_id`, `kind`(survey·diary), `seq`, `status`, `period_start`, `period_end`, `created_at`, `build_id`(내부, ObjectId 또는 null) | `(user_id, kind, seq)` 고유 |
