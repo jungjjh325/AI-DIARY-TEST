@@ -1,9 +1,0 @@
-$ python3 -m pytest backend/tests -q -p no:cacheprovider -c backend/pytest.ini --rootdir=. --import-mode=importlib --junitxml=.harness/tmp/junit.xml
-exit: 0
---- stdout ---
-........................................................................ [ 40%]
-........................................................................ [ 81%]
-.................................                                        [100%]
-177 passed in 8.95s
-
---- stderr ---

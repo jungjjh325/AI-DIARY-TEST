@@ -8,6 +8,5 @@
 | `dev/windows/` | 윈도우에서 더블클릭으로 실행하기. [안내](dev/windows/README.md) |
 | `docs/` | 작업 지시서와 리뷰 |
 | `.harness/`, `.claude/`, `harness.yaml` | 하네스 기록과 설정 |
-| `prompts/`, `validate.py`, `templates.py`, `schemas.py` | 옛 프로토타입 원본. 백엔드 테스트가 비교용으로 읽음 |
 
 터미널·Streamlit 프로토타입은 커밋 `8afb037`에서 볼 수 있습니다.

@@ -143,9 +143,9 @@ def chat_calls(llm):
     return [c for c in llm.calls if is_chat_call(c)]
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CHAT_PROMPT_PATH = REPO_ROOT / "prompts" / "chat_prompt.txt"  # 원문 (core/prompts 사본과 같아야 함)
-OUTPUT_INSTRUCTION_PATH = REPO_ROOT / "backend" / "app" / "core" / "prompts" / "chat_output_instruction.txt"
+CORE_PROMPTS = Path(__file__).resolve().parents[1] / "app" / "core" / "prompts"
+CHAT_PROMPT_PATH = CORE_PROMPTS / "chat_prompt.txt"  # 원문 그대로인지는 test_f002_core.py가 해시로 확인한다
+OUTPUT_INSTRUCTION_PATH = CORE_PROMPTS / "chat_output_instruction.txt"
 
 
 def rendered_prompt_pattern(template):

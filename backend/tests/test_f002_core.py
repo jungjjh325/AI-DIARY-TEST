@@ -1,32 +1,21 @@
 """F-002 AC-008: 이식한 core 모듈(validate·templates·profile·prompts)이 원본 규칙을 지킨다.
 
-원본은 저장소 루트의 validate.py, templates.py, schemas.py, prompts/*.txt다.
-이름 충돌(app 패키지·루트 tests 등)을 피하려고 원본은 파일 경로로 직접 읽어 들인다.
+원본(옛 프로토타입)은 저장소에서 지웠다. 원본과 비교하던 값은 해시와 기대값으로 고정해 두었다.
 """
 
-import importlib.util
+import hashlib
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-BACKEND_DIR = REPO_ROOT / "backend"
+BACKEND_DIR = Path(__file__).resolve().parents[1]
 CORE_PROMPTS = BACKEND_DIR / "app" / "core" / "prompts"
-ORIGINAL_PROMPTS = REPO_ROOT / "prompts"
-
-
-def load_original(name):
-    """루트의 원본 모듈을 고유한 이름으로 읽는다 (예: validate → _f002_original_validate)."""
-    module_name = f"_f002_original_{name}"
-    if module_name in sys.modules:
-        return sys.modules[module_name]
-    spec = importlib.util.spec_from_file_location(module_name, REPO_ROOT / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module  # dataclass·pydantic이 모듈을 찾을 수 있게 먼저 등록
-    spec.loader.exec_module(module)
-    return module
+# 프롬프트 원문의 sha256 (원문 수정 금지)
+ORIGINAL_PROMPT_SHA256 = {
+    "profile_prompt.txt": "3587eb4797d0c63d26f0a717457002f67d86360aafccdeaad564975c7168ae2c",
+    "chat_prompt.txt": "ed89eb54f5f7e296edbf753e93b0650e9a8a65763210c9801d28bf5f8484f863",
+}
 
 
 def text_of(n, ch="가"):
@@ -57,12 +46,12 @@ SAMPLE_PROFILE = {
 # 프롬프트 원문
 # ---------------------------------------------------------------------------
 
-# AC-008: core/prompts의 profile_prompt.txt·chat_prompt.txt는 원본 파일과 바이트 단위로 같다
+# AC-008: core/prompts의 profile_prompt.txt·chat_prompt.txt는 원문과 바이트 단위로 같다
 @pytest.mark.parametrize("name", ["profile_prompt.txt", "chat_prompt.txt"])
 def test_ac_008_prompt_files_identical_to_original(name):
     ported = CORE_PROMPTS / name
     assert ported.is_file(), f"이식한 프롬프트가 없음: {ported}"
-    assert ported.read_bytes() == (ORIGINAL_PROMPTS / name).read_bytes()
+    assert hashlib.sha256(ported.read_bytes()).hexdigest() == ORIGINAL_PROMPT_SHA256[name]
 
 
 # AC-008: core.templates.load_prompt는 core/prompts에서 원문 그대로 읽는다
@@ -71,7 +60,7 @@ def test_ac_008_load_prompt_reads_core_prompts(name):
     from app.core import templates
 
     assert Path(templates.PROMPT_DIR).resolve() == CORE_PROMPTS.resolve()
-    assert templates.load_prompt(name) == (ORIGINAL_PROMPTS / name).read_text(encoding="utf-8")
+    assert templates.load_prompt(name) == (CORE_PROMPTS / name).read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -82,11 +71,9 @@ def test_ac_008_load_prompt_reads_core_prompts(name):
 def test_ac_008_render_template_matches_original():
     from app.core.templates import render_template
 
-    original = load_original("templates")
     template = '이름: {{이름}}, 다시 {{이름}}\n{"키": [1, 2], "중첩": {"a": {}}}\n날짜 {{날짜}}'
     values = {"이름": "하루", "날짜": "2026-01-15"}
     result = render_template(template, values)
-    assert result == original.render_template(template, values)
     assert result == '이름: 하루, 다시 하루\n{"키": [1, 2], "중첩": {"a": {}}}\n날짜 2026-01-15'
 
 
@@ -176,19 +163,16 @@ def test_ac_008_thresholds_produce_problems():
 def test_ac_008_same_result_as_original():
     from app.core.validate import validate_diaries
 
-    original = load_original("validate")
     # 15편 중 2편은 100자 미만 → 유효 13편(20편 미달), 합계 1,859자(3,000자 미달) → problems 2개
     raw = [{"date": f"2026-01-{d:02d}", "content": text_of(80 + d * 7)} for d in range(1, 16)]
     raw.reverse()
-    mine = validate_diaries(raw, min_chars=original.MIN_CHARS_PER_DIARY,
-                            min_count=original.MIN_VALID_COUNT, min_total_chars=original.MIN_TOTAL_CHARS)
-    theirs = original.validate_diaries(raw)
-    assert [(d.date, d.content) for d in mine.valid] == [(d.date, d.content) for d in theirs.valid]
-    assert mine.excluded == theirs.excluded
-    assert mine.total_chars == theirs.total_chars
-    assert len(theirs.problems) == 2  # 테스트 자체 점검
-    assert len(mine.problems) == len(theirs.problems)
-    assert mine.ok == theirs.ok
+    result = validate_diaries(raw, min_chars=100, min_count=20, min_total_chars=3000)
+    assert [(d.date, d.content) for d in result.valid] == [
+        (f"2026-01-{d:02d}", text_of(80 + d * 7)) for d in range(3, 16)]
+    assert result.excluded == [14, 15]
+    assert result.total_chars == 1859
+    assert len(result.problems) == 2
+    assert not result.ok
 
 
 # AC-008 (실패 경로): 날짜 형식 오류는 DiaryFormatError (ValueError 하위)
@@ -270,21 +254,29 @@ def _field_tree(model):
 def test_ac_008_profile_same_fields_as_original():
     from app.core.profile import Profile
 
-    original = load_original("schemas")
-    assert _field_tree(Profile) == _field_tree(original.Profile)
+    assert _field_tree(Profile) == {
+        "기본_성향": {
+            "말투": {"설명": None, "자주_쓰는_표현": None, "근거_문장": None},
+            "관심사": {"설명": None, "근거_문장": None},
+            "생각하는_방식": {"설명": None, "근거_문장": None, "추정": None},
+        },
+        "감정_패턴": {"감정": None, "빈도": None, "주요_원인": None, "이_감정일_때_말투": None, "근거_문장": None},
+        "사건_기록": {"날짜": None, "사건": None, "행동": None, "감정": None, "함께한_사람": None},
+        "반복되는_고민_바람": None,
+        "이_시기에_모르는_것": None,
+    }
 
 
 # AC-008: 원본 Profile JSON을 그대로 검증하고 결과도 원본과 같다
 def test_ac_008_profile_validates_original_json():
     from app.core.profile import Profile
 
-    original = load_original("schemas")
     raw = json.dumps(SAMPLE_PROFILE, ensure_ascii=False)
     mine = Profile.model_validate_json(raw)
-    theirs = original.Profile.model_validate_json(raw)
-    assert mine.model_dump() == theirs.model_dump()
+    assert mine.model_dump() == SAMPLE_PROFILE
     assert mine.기본_성향.생각하는_방식.추정 is True
-    assert mine.all_evidence() == theirs.all_evidence()
+    assert mine.all_evidence() == [
+        "오늘 진짜 좋았다 ㅋㅋ", "빵집에 들러 소금빵을 샀다", "뭐 어떻게든 되겠지", "하늘이 맑아서 기분이 좋았다"]
 
 
 # AC-008: 원본처럼 선택 필드는 기본값을 갖고 모르는 키는 무시한다
@@ -306,11 +298,8 @@ def test_ac_008_profile_rejects_missing_required():
 
     from app.core.profile import Profile
 
-    original = load_original("schemas")
     data = json.loads(json.dumps(SAMPLE_PROFILE))
     del data["기본_성향"]
     raw = json.dumps(data, ensure_ascii=False)
-    with pytest.raises(ValidationError):
-        original.Profile.model_validate_json(raw)
     with pytest.raises(ValidationError):
         Profile.model_validate_json(raw)
