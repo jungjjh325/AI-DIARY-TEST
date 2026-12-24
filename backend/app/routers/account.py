@@ -5,9 +5,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app import schemas as s
-from app.deps import get_current_user, get_db, get_llm, get_mailer, get_now, get_settings_dep
+from app.deps import get_current_user, get_db, get_kakao, get_llm, get_mailer, get_now, get_settings_dep
 from app.errors import AppError
-from app.services import auth, email_verification, persona, survey, users
+from app.services import auth, email_verification, kakao_auth, persona, survey, users
 
 public = APIRouter()
 protected = APIRouter()
@@ -32,6 +32,26 @@ async def login(body: s.LoginIn, db: AsyncDatabase = Depends(get_db), settings=D
                 now: datetime = Depends(get_now)):
     """실패는 401 INVALID_CREDENTIALS."""
     return await auth.login(db, body, settings, now)
+
+
+@public.get("/auth/kakao/start", response_model=s.KakaoStartOut, tags=["auth"])
+async def kakao_start(settings=Depends(get_settings_dep)):
+    """카카오 로그인 화면 주소. 프론트가 state를 붙여 이동하고, 돌아왔을 때 같은 값인지 확인한다."""
+    return kakao_auth.start_info(settings)
+
+
+@public.post("/auth/kakao", response_model=s.TokenPair | s.KakaoSignupRequired, tags=["auth"])
+async def kakao_login(body: s.KakaoLoginIn, db: AsyncDatabase = Depends(get_db), client=Depends(get_kakao),
+                      settings=Depends(get_settings_dep), now: datetime = Depends(get_now)):
+    """카카오 인가 코드로 로그인한다. 처음 온 사람은 토큰 대신 signup_required와 signup_token을 받는다."""
+    return await kakao_auth.login(db, body, client, settings, now)
+
+
+@public.post("/auth/kakao/signup", response_model=s.TokenPair, status_code=201, tags=["auth"])
+async def kakao_signup(body: s.KakaoSignupIn, db: AsyncDatabase = Depends(get_db),
+                       settings=Depends(get_settings_dep), now: datetime = Depends(get_now)):
+    """닉네임을 확인하고 가입한다. 임시표가 무효면 401, 이미 가입했으면 409."""
+    return await kakao_auth.signup(db, body, settings, now)
 
 
 @public.post("/auth/refresh", response_model=s.TokenPair, tags=["auth"])

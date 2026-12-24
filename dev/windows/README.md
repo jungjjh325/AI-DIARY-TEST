@@ -1,14 +1,14 @@
 # 윈도우에서 직접 해 보기 (Docker 없이)
 
-파일을 **더블클릭**만 하면 됩니다. 순서대로 1 → 2. 카카오는 3.
+파일을 **더블클릭**만 하면 됩니다. 1 → 2 → 4 순서. 3(카카오)과 6(메일)은 한 번만 설정.
 
 | 파일 | 하는 일 | 언제 |
 |---|---|---|
 | `1-setup.bat` | 파이썬 가상환경·패키지 설치, MongoDB 8.0 내려받기, `backend\.env` 만들기 | 처음 한 번 |
 | `2-start.bat` | MongoDB 켜기 → 서버 켜기 → 브라우저에 가입·로그인 화면 열기 | 해 볼 때마다 |
-| `3-kakao.bat` | 카카오 로그인 체험용 서버 켜기 (PR #2 코드, 카카오 키 필요) | 카카오 해 볼 때 |
+| `3-kakao.bat` | 카카오 키 연결 | 한 번 |
 | `4-front.bat` | 로그인·회원가입 화면 열기 (`http://localhost:5173`) | `2-start.bat`을 켠 뒤 |
-| `5-db.bat` | DB에 저장된 회원 보기 | `2-start.bat`을 켠 뒤 |
+| `5-db.bat` | DB에 저장된 회원 보기·지우기 | `2-start.bat`을 켠 뒤 |
 | `6-mail.bat` | 인증번호를 진짜 메일로 보내도록 Gmail 연결 | 한 번 |
 
 ## 0. 미리 필요한 것
@@ -49,7 +49,7 @@ git checkout claude/admiring-galileo-oo6xla
 2. `6-mail.bat`을 실행해 Gmail 주소와 앱 비밀번호 입력 → 시험 메일이 오면 성공 (값은 이 PC의 `backend\.env`에만 저장)
 3. `2-start.bat`을 닫고 다시 켜기
 
-## 2. 카카오 로그인 해 보기 (PR #2, 확인용)
+## 2. 카카오 로그인 해 보기
 먼저 [Kakao Developers](https://developers.kakao.com) → 내 애플리케이션에서:
 - [ ] 애플리케이션 추가
 - [ ] **앱 키** → `REST API 키` 복사
@@ -60,21 +60,16 @@ git checkout claude/admiring-galileo-oo6xla
 - [ ] **동의항목** → 닉네임 설정
 
 그다음:
-1. `2-start.bat` 창이 열려 있으면 닫기 (같은 8000번 포트를 씀)
-2. `3-kakao.bat` 더블클릭 → 처음엔 REST API 키와 Client Secret을 물어봄 (입력한 값은 이 PC의 `AI-DIARY-kakao\.env`에만 저장)
-3. 브라우저에 카카오 로그인 화면이 뜸 → 로그인·동의 → `{"id": ..., "nickname": "..."}` 가 보이면 **성공**
-4. 끄기: **Ctrl + C**
+1. `3-kakao.bat` → REST API 키와 클라이언트 시크릿 입력 (이 PC의 `backend\.env`에만 저장)
+2. `2-start.bat`을 닫고 다시 켜기 → `4-front.bat` 화면에서 **카카오 로그인**
+3. 처음이면 닉네임을 확인하고 가입, 다음부터는 바로 로그인
 
-실패했을 때 주소창의 `login_error=` 값:
-| 값 | 뜻 | 할 일 |
-|---|---|---|
-| `invalid_state` | 주소를 `127.0.0.1`과 `localhost`로 섞어 씀 | 항상 `localhost:8000`으로 |
-| `kakao_failed` | 키·Client Secret·Redirect URI가 카카오 설정과 다름 | `AI-DIARY-kakao\.env`를 지우고 다시 실행해 키 재입력, Redirect URI 확인 |
-| `access_denied` | 동의 화면에서 취소함 | 다시 로그인 |
-| 카카오 화면에 `KOE004` | 카카오 로그인 사용 설정이 꺼져 있음 | 설정 ON |
-| 카카오 화면에 `KOE006` | Redirect URI 등록 값이 다름 | 위 주소와 정확히 같게 |
-
-> PR #2는 **확인용**입니다. 세션 쿠키·sqlite 방식이라 팀 백엔드(JWT, MongoDB)에는 그대로 합치지 않고, 실제 서비스용은 다음 단계(카카오 피처)에서 다시 만듭니다. 카카오 앱 설정은 그때도 그대로 씁니다.
+| 화면에 나온 것 | 할 일 |
+|---|---|
+| 서버에 카카오 로그인 설정이 없습니다 | `3-kakao.bat` 실행 후 `2-start.bat`을 다시 켜기 |
+| 카카오와 연결하지 못했습니다 | 키나 시크릿이 다름. `2-start.bat` 창의 `KOE` 번호 확인 후 `3-kakao.bat` 다시 실행 |
+| 카카오 화면의 `KOE004` | 카카오 로그인 사용 설정 ON |
+| 카카오 화면의 `KOE006` | 리다이렉트 URI를 위 주소와 똑같이 등록 |
 
 ## 수동 설치 (MongoDB 자동 다운로드가 실패할 때)
 1. https://www.mongodb.com/try/download/community 에서 Version **8.0**, Platform **Windows**, Package **zip** 선택 후 다운로드
@@ -84,5 +79,4 @@ git checkout claude/admiring-galileo-oo6xla
 ## 지우고 싶을 때
 - MongoDB 프로그램과 데이터: `%LOCALAPPDATA%\timeroom-dev` 폴더 삭제
 - 파이썬 가상환경: `backend\.venv` 폴더 삭제
-- 카카오 체험 폴더: 명령 프롬프트에서 `git worktree remove ..\AI-DIARY-kakao`
 - `backend\.env`, `.venv`, `*.db`는 git에 올라가지 않습니다 (`.gitignore`)

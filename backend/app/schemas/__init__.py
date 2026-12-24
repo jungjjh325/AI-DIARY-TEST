@@ -3,9 +3,9 @@
 1단계 목 응답과 이후 실제 구현이 같은 모델을 쓴다. 필드를 바꿀 때는 프론트와 먼저 맞춘다.
 """
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Emotion = Literal["기쁨", "슬픔", "화남", "불안", "평온"]
 DiarySource = Literal["text", "voice"]
@@ -48,7 +48,7 @@ class RefreshIn(_Model):
 
 class User(_Model):
     id: str = Field(description="사용자 ID (24자 hex 문자열)")
-    email: str
+    email: str | None = Field(description="카카오로 가입한 사용자는 null")
     nickname: str
     created_at: datetime
 
@@ -58,6 +58,27 @@ class TokenPair(_Model):
     refresh_token: str
     token_type: Literal["bearer"] = "bearer"
     user: User
+
+
+class KakaoStartOut(_Model):
+    authorize_url: str = Field(description="여기에 &state=무작위값을 붙여 이동한다")
+    redirect_uri: str
+
+
+class KakaoLoginIn(_Model):
+    code: str = Field(min_length=1, max_length=2000)
+    redirect_uri: str = Field(min_length=1, max_length=2000)
+
+
+class KakaoSignupRequired(_Model):
+    signup_required: Literal[True] = True
+    signup_token: str = Field(description="10분 동안 /auth/kakao/signup에만 쓰는 임시표")
+    nickname: str | None = Field(description="카카오 닉네임. 동의하지 않았으면 null")
+
+
+class KakaoSignupIn(_Model):
+    signup_token: str = Field(min_length=1, max_length=2000)
+    nickname: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 
 
 # ----- 메타 -----

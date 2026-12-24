@@ -7,12 +7,13 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.adapters.kakao import HttpKakaoClient, KakaoClient
 from app.adapters.llm import LLMClient, make_llm
 from app.adapters.mail import Mailer, make_mailer
 from app.config import Settings, get_settings
 from app.db import make_mongo_client, try_ensure_indexes
 from app.errors import register_error_handlers
-from app.routers import account, couple, diaries, health, meta, rooms
+from app.routers import account, couple, diaries, health, kakao_dev, meta, rooms
 
 API_PREFIX = "/api/v1"
 
@@ -51,16 +52,20 @@ def create_app(
     *,
     llm: LLMClient | None = None,
     mailer: Mailer | None = None,
+    kakao: KakaoClient | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
-    """llm·mailer·clock은 테스트에서 가짜 LLM·메일과 고정 시각을 넣을 때 쓴다."""
+    """llm·mailer·kakao·clock은 테스트에서 가짜 구현과 고정 시각을 넣을 때 쓴다."""
     settings = settings or get_settings()
     # pymongo DEBUG 명령 로그에는 문서 내용(설문 답·대화·토큰 해시)이 담기므로 끈다
     logging.getLogger("pymongo").setLevel(logging.WARNING)
+    for name in ("httpx", "httpcore"):  # 카카오 통신 내용이 DEBUG 로그에 남지 않게
+        logging.getLogger(name).setLevel(logging.WARNING)
     app = FastAPI(title="TimeRoom API", version="0.1.0", description=DESCRIPTION, lifespan=lifespan)
     app.state.settings = settings
     app.state.llm = llm or make_llm(settings)
     app.state.mailer = mailer or make_mailer(settings)
+    app.state.kakao = kakao or HttpKakaoClient(settings)
     app.state.clock = clock or _utcnow
 
     if settings.CORS_ORIGINS:
@@ -76,6 +81,9 @@ def create_app(
     register_error_handlers(app)
 
     app.include_router(health.router)
+    if settings.KAKAO_DEV_FRONT_URL:
+        logging.getLogger("uvicorn.access").addFilter(kakao_dev.HideCallbackQuery())
+        app.include_router(kakao_dev.router)
     for router in (account.public, account.protected, meta.router, diaries.router, rooms.router, couple.router):
         app.include_router(router, prefix=API_PREFIX)
     return app

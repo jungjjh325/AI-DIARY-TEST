@@ -59,6 +59,8 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
         unique=True,
         partialFilterExpression={"email": {"$type": "string"}},
     )
+    await db[USERS].create_index([("kakao_id", ASCENDING)], name="users_kakao_id_unique", unique=True,
+                                 partialFilterExpression={"kakao_id": {"$exists": True}})
     await db[REFRESH_TOKENS].create_index([("token_hash", ASCENDING)], name="refresh_tokens_hash_unique", unique=True)
     # 만료 시각이 지나면 서버가 자동으로 지운다
     await db[REFRESH_TOKENS].create_index([("expires_at", ASCENDING)], name="refresh_tokens_expires_ttl",

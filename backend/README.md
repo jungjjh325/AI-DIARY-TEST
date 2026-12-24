@@ -58,6 +58,8 @@ cp .env.example .env
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | `LLM_PROVIDER=openai`일 때만 필요 |
 | `EMAIL_VERIFICATION_REQUIRED` | `true`면 이메일 가입에 인증번호가 필요하다. 운영에서는 `true`로 둔다 |
 | `EMAIL_PROVIDER` | `console`이면 메일 대신 인증번호를 서버 창에 표시(개발용), `smtp`면 실제 발송. `SMTP_USER`·`SMTP_PASSWORD`(Gmail은 앱 비밀번호) 필요 |
+| `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URIS` | 카카오 로그인. 하나라도 비면 카카오 로그인만 500 `SERVER_MISCONFIGURED` |
+| `KAKAO_DEV_FRONT_URL` | 개발용. `/auth/kakao/callback`을 열어 결과를 이 주소로 넘긴다. 운영에서는 비운다 |
 | `CORS_ORIGINS` | 프론트 개발 서버 주소(쉼표로 여러 개) |
 
 `.env`에는 비밀값이 들어가므로 절대 커밋하지 않는다.
@@ -95,6 +97,8 @@ python3 -m pytest backend/tests -q -c backend/pytest.ini --rootdir=. --import-mo
 - 에러는 항상 `{"error": {"code": "...", "message": "한국어 안내"}}`. `code`로 분기하고 `message`는 그대로 보여 줘도 된다.
 - 인증: `Authorization: Bearer <access_token>`. 없거나 무효하면 401 `UNAUTHORIZED`, 만료(30분)면 401 `TOKEN_EXPIRED` → `POST /auth/refresh`로 새 토큰을 받는다. refresh 토큰은 한 번 쓰면 폐기되고 새로 온다(14일). refresh도 401이면 다시 로그인.
 - 이메일 가입: `POST /auth/email/send` `{email}` → 메일로 온 6자리 번호를 `POST /auth/signup`의 `code`에 넣는다. 번호는 5분 유효, 5번 틀리면 폐기, 재발송은 1분 뒤. 틀리면 400 `INVALID_EMAIL_CODE`, 없으면 400 `EMAIL_CODE_REQUIRED`.
+- 카카오: `GET /auth/kakao/start`의 `authorize_url`에 `&state=무작위값`을 붙여 이동 → 돌아온 `state` 확인 → `POST /auth/kakao` `{code, redirect_uri}`. 기존 회원은 토큰, 처음이면 `{signup_required, signup_token, nickname}` → `POST /auth/kakao/signup` `{signup_token, nickname}`(10분 안).
+- **`user.email`은 카카오 회원이면 `null`이다.**
 - 설문: `PUT /survey`는 바로 응답하고 방은 `building`. `GET /rooms/{room_id}`를 몇 초마다 확인해 `built`가 되면 대화, `failed`면 `POST /rooms/{id}/build`로 다시 시도.
 - 대화: `POST /rooms/{id}/chat` → `{reply, evidence}`. 방이 `built`가 아니면 409 `ROOM_NOT_READY`, AI 실패는 502 `LLM_ERROR`(다시 보내면 됨).
 - CORS: `.env`의 `CORS_ORIGINS`에 프론트 개발 서버 주소를 쉼표로 넣는다.

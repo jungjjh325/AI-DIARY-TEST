@@ -42,6 +42,12 @@
   </form>
 </div>
 
+<form id="nick" hidden>
+  <h2>카카오로 처음 오셨네요</h2>
+  <label>닉네임 <input name="nickname" maxlength="30" pattern=".*\S.*" title="닉네임을 입력해 주세요" required></label>
+  <button type="submit">가입하기</button>
+</form>
+
 <div id="me" hidden>
   <h2><span id="nickname"></span>님, 로그인됐습니다</h2>
   <p id="email"></p>
@@ -54,11 +60,11 @@ const $ = (id) => document.getElementById(id);
 let tokens = null; // 새로고침하면 로그아웃된다
 
 async function call(path, body, token) {
-  const headers = { "Content-Type": "application/json" };
+  const headers = body ? { "Content-Type": "application/json" } : {};
   if (token) headers.Authorization = "Bearer " + token;
   let res;
   try {
-    res = await fetch(API + path, { method: "POST", headers, body: JSON.stringify(body) });
+    res = await fetch(API + path, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body) });
   } catch {
     throw new Error("서버에 연결할 수 없습니다. 백엔드가 켜져 있는지 확인해 주세요.");
   }
@@ -70,9 +76,10 @@ async function call(path, body, token) {
 function show(data) {
   tokens = data;
   $("guest").hidden = !!data;
+  $("nick").hidden = true;
   $("me").hidden = !data;
   $("nickname").textContent = data ? data.user.nickname : "";
-  $("email").textContent = data?.user.email || "";
+  $("email").textContent = data ? data.user.email || "카카오 회원" : "";
 }
 
 for (const name of ["login", "signup"]) {
@@ -116,10 +123,55 @@ $("logout").addEventListener("click", async () => {
   show(null);
 });
 
-// TODO: 백엔드 카카오 로그인(F-004)이 끝나면 연결한다
-$("kakao").addEventListener("click", () => {
-  $("msg").textContent = "카카오 로그인은 아직 준비 중입니다.";
+$("kakao").addEventListener("click", async () => {
+  try {
+    const { authorize_url, redirect_uri } = await call("/auth/kakao/start");
+    const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    sessionStorage.setItem("kakao", JSON.stringify({ state, redirect_uri }));
+    location.href = authorize_url + "&state=" + state;
+  } catch (err) {
+    $("msg").textContent = err.message;
+  }
 });
+
+let signupToken = null;
+$("nick").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("msg").textContent = "";
+  try {
+    show(await call("/auth/kakao/signup", { signup_token: signupToken, nickname: e.target.elements.nickname.value }));
+  } catch (err) {
+    $("msg").textContent = err.message;
+    show(null);
+  }
+});
+
+// 카카오에서 돌아왔을 때
+(async () => {
+  const back = new URLSearchParams(location.hash.slice(1));
+  if (!back.has("code") && !back.has("error")) return;
+  history.replaceState(null, "", location.pathname);
+  const saved = JSON.parse(sessionStorage.getItem("kakao") || "null");
+  sessionStorage.removeItem("kakao");
+  if (!saved || back.get("state") !== saved.state) {
+    $("msg").textContent = "카카오 로그인을 확인할 수 없습니다. 버튼을 눌러 다시 시도해 주세요.";
+    return;
+  }
+  if (back.has("error")) {
+    $("msg").textContent = "카카오 로그인을 취소했습니다.";
+    return;
+  }
+  try {
+    const data = await call("/auth/kakao", { code: back.get("code"), redirect_uri: saved.redirect_uri });
+    if (!data.signup_required) return show(data);
+    signupToken = data.signup_token;
+    $("nick").elements.nickname.value = (data.nickname || "").slice(0, 30);
+    $("guest").hidden = true;
+    $("nick").hidden = false;
+  } catch (err) {
+    $("msg").textContent = err.message;
+  }
+})();
 </script>
 </body>
 </html>

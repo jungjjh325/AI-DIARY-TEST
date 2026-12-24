@@ -49,13 +49,20 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASSWORD: str | None = None
 
+    # 카카오 로그인. 세 값이 모두 있어야 동작한다. 허용 주소는 쉼표로 구분하고 첫 번째를 기본으로 쓴다
+    KAKAO_REST_API_KEY: str | None = None
+    KAKAO_CLIENT_SECRET: str | None = None
+    KAKAO_REDIRECT_URIS: Annotated[list[str], NoDecode] = []
+    # 개발용: 주면 /auth/kakao/callback을 열어 이 프론트 주소로 넘긴다. 운영에서는 비워 둔다
+    KAKAO_DEV_FRONT_URL: str | None = None
+
     # LLM 제공자: openai | fake (fake는 키 없이 정해진 답을 준다. 프론트 개발용)
     LLM_PROVIDER: str = "openai"
 
     # 프론트 개발 서버 등 허용 출처. 환경변수는 쉼표 구분 문자열 ("http://a,http://b")
     CORS_ORIGINS: Annotated[list[str], NoDecode] = []
 
-    @field_validator("CORS_ORIGINS", mode="before")
+    @field_validator("CORS_ORIGINS", "KAKAO_REDIRECT_URIS", mode="before")
     @classmethod
     def _split_origins(cls, value):
         if isinstance(value, str):

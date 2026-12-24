@@ -41,7 +41,7 @@ def verify_password(password_hash: str, password: str) -> bool:
 
 # ----- access 토큰 -----
 
-def _secret(settings) -> str:
+def jwt_secret(settings) -> str:
     if not settings.JWT_SECRET:
         raise AppError(500, "SERVER_MISCONFIGURED", "서버 설정(JWT_SECRET)이 없습니다. 관리자에게 알려 주세요.")
     return settings.JWT_SECRET
@@ -55,7 +55,7 @@ def create_access_token(user_id: str, settings, now: datetime) -> str:
         "iat": issued,
         "exp": issued + settings.ACCESS_TOKEN_MINUTES * 60,
     }
-    return jwt.encode(payload, _secret(settings), algorithm=ALGORITHM)
+    return jwt.encode(payload, jwt_secret(settings), algorithm=ALGORITHM)
 
 
 def decode_access_payload(token: str, settings, now: datetime) -> tuple[str, int]:
@@ -65,7 +65,7 @@ def decode_access_payload(token: str, settings, now: datetime) -> tuple[str, int
     """
     try:
         payload = jwt.decode(
-            token, _secret(settings), algorithms=[ALGORITHM],
+            token, jwt_secret(settings), algorithms=[ALGORITHM],
             options={"verify_exp": False, "verify_iat": False, "require": ["sub", "exp", "iat", "type"]},
         )
     except jwt.PyJWTError:
