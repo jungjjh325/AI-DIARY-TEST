@@ -13,6 +13,7 @@ from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from app import schemas as s
+from app.config import jwt_secret
 from app.db import EMAIL_VERIFICATIONS, REFRESH_TOKENS, USERS, parse_object_id, run_transaction
 from app.errors import AppError
 from app.services import email_verification
@@ -40,12 +41,6 @@ def verify_password(password_hash: str, password: str) -> bool:
 
 
 # ----- access 토큰 -----
-
-def jwt_secret(settings) -> str:
-    if not settings.JWT_SECRET:
-        raise AppError(500, "SERVER_MISCONFIGURED", "서버 설정(JWT_SECRET)이 없습니다. 관리자에게 알려 주세요.")
-    return settings.JWT_SECRET
-
 
 def create_access_token(user_id: str, settings, now: datetime) -> str:
     issued = int(now.timestamp())
@@ -158,16 +153,12 @@ async def revoke_refresh(db: AsyncDatabase, user: dict, raw_refresh: str, now: d
 
 # ----- 가입·로그인 -----
 
-def _email_taken() -> AppError:
-    return AppError(409, "EMAIL_TAKEN", "이미 가입한 이메일입니다.")
-
-
 async def signup(db: AsyncDatabase, body: s.SignupIn, settings, now: datetime) -> s.TokenPair:
     """사용자와 refresh 토큰을 한 트랜잭션으로 만든다. 같은 이메일은 고유 인덱스가 막는다(409)."""
     email = body.email.strip().lower()
     nickname = body.nickname.strip()
     if await db[USERS].find_one({"email": email}, {"_id": 1}) is not None:
-        raise _email_taken()
+        raise email_verification.email_taken()
     verified = None
     if body.code is not None:
         verified = await email_verification.check_code(db, email, body.code, settings, now)
@@ -191,7 +182,7 @@ async def signup(db: AsyncDatabase, body: s.SignupIn, settings, now: datetime) -
         return await run_transaction(db, _txn)
     except DuplicateKeyError as exc:
         if (exc.details or {}).get("keyPattern") == {"email": 1}:  # 같은 이메일 가입이 동시에 들어온 경우
-            raise _email_taken() from None
+            raise email_verification.email_taken() from None
         raise
 
 

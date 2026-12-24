@@ -1,4 +1,4 @@
-"""대화 프롬프트 조립·응답 파싱 (순수 코드, 원본 chat.py의 build_system_prompt 이식).
+"""대화 프롬프트 조립·응답 파싱 (순수 코드).
 
 응답 형식 지시 문구는 core/prompts/chat_output_instruction.txt(AI 담당)에 있고 코드에는 없다.
 """

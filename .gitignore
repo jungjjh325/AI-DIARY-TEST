@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+# 옛 프로토타입이 만든 개인 파일. 예전 폴더에 남아 있을 수 있어 계속 막는다
 profile.json
 profile_error.txt
 my_diaries.json

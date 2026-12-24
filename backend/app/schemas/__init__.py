@@ -1,11 +1,13 @@
 """요청·응답 모델. OpenAPI(/docs)로 노출되며 프론트와의 계약이다.
 
-1단계 목 응답과 이후 실제 구현이 같은 모델을 쓴다. 필드를 바꿀 때는 프론트와 먼저 맞춘다.
+목 응답과 실제 구현이 같은 모델을 쓴다. 필드를 바꿀 때는 프론트와 먼저 맞춘다.
 """
 from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 Emotion = Literal["기쁨", "슬픔", "화남", "불안", "평온"]
 DiarySource = Literal["text", "voice"]
@@ -22,14 +24,14 @@ class _Model(BaseModel):
 # ----- 인증 -----
 
 class SignupIn(_Model):
-    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=255)
+    email: str = Field(pattern=EMAIL_PATTERN, max_length=255)
     password: str = Field(min_length=8, max_length=128)
     nickname: str = Field(min_length=1, max_length=30)
     code: str | None = Field(default=None, pattern=r"^[0-9]{6}$", description="메일로 받은 인증번호 6자리")
 
 
 class EmailCodeIn(_Model):
-    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=255)
+    email: str = Field(pattern=EMAIL_PATTERN, max_length=255)
 
 
 class EmailCodeOut(_Model):

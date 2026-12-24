@@ -5,11 +5,13 @@
 | 파일 | 하는 일 | 언제 |
 |---|---|---|
 | `1-setup.bat` | 파이썬 가상환경·패키지 설치, MongoDB 8.0 내려받기, `backend\.env` 만들기 | 처음 한 번 |
-| `2-start.bat` | MongoDB 켜기 → 서버 켜기 → 브라우저에 가입·로그인 화면 열기 | 해 볼 때마다 |
+| `2-start.bat` | MongoDB 켜기 → 서버 켜기 → 브라우저에 API 목록 열기 | 해 볼 때마다 |
 | `3-kakao.bat` | 카카오 키 연결 | 한 번 |
 | `4-front.bat` | 로그인·회원가입 화면 열기 (`http://localhost:5173`) | `2-start.bat`을 켠 뒤 |
 | `5-db.bat` | DB에 저장된 회원 보기·지우기 | `2-start.bat`을 켠 뒤 |
 | `6-mail.bat` | 인증번호를 진짜 메일로 보내도록 Gmail 연결 | 한 번 |
+
+`lib\` 폴더는 위 파일들이 쓰는 코드라 직접 열 필요가 없습니다.
 
 ## 0. 미리 필요한 것
 - **파이썬 3.11 이상**: 없으면 명령 프롬프트에서 `winget install Python.Python.3.12`, 또는 python.org에서 설치(설치 화면에서 **Add python.exe to PATH** 체크)
@@ -28,20 +30,12 @@ git checkout claude/admiring-galileo-oo6xla
 
 ## 1. 가입·로그인 해 보기
 1. `1-setup.bat` 더블클릭 → "준비 끝!"이 나올 때까지 기다림 (처음엔 몇 분)
-2. `2-start.bat` 더블클릭 → 잠시 뒤 브라우저에 `http://127.0.0.1:8000/docs` 가 열림
-3. 화면에서:
-   - **POST /api/v1/auth/signup** 클릭 → **Try it out** → 아래처럼 바꾸고 **Execute**
-     ```json
-     {"email": "me@test.com", "password": "pass1234!", "nickname": "나", "code": "123456"}
-     ```
-     `code`는 먼저 **POST /api/v1/auth/email/send**를 실행하면 서버 창에 나오는 인증번호 6자리
-     → 아래 응답이 **201**이고 `access_token`이 보이면 가입 성공
-   - **POST /api/v1/auth/login** → 같은 이메일·비밀번호 → **200**이면 로그인 성공
-   - 맨 위 오른쪽 **Authorize** 버튼에 `access_token` 값(따옴표 빼고)을 붙여 넣기 → **GET /api/v1/rooms** 실행 → **200**이면 로그인 상태로 API 사용 가능
-   - 같은 이메일로 다시 가입 → **409** (막혀야 정상), 틀린 비밀번호 → **401** (막혀야 정상)
-4. 끄기: 검은 창에서 **Ctrl + C**
+2. `2-start.bat` 더블클릭 → 서버가 켜짐. 창은 닫지 않기 (API 목록 `http://127.0.0.1:8000/docs`도 같이 열림)
+3. `4-front.bat` 더블클릭 → `http://localhost:5173`에서 이메일을 넣고 **인증번호 받기** → 번호·비밀번호·닉네임을 넣고 가입
+4. `5-db.bat`으로 저장된 회원 확인 (번호를 입력하면 그 회원을 지움)
+5. 끄기: 검은 창에서 **Ctrl + C**
 
-가입한 내용은 내려받은 MongoDB에 저장됩니다. 창을 닫으면 MongoDB도 같이 꺼집니다.
+가입한 내용은 이 PC의 MongoDB에 저장됩니다. 서버 창을 닫으면 MongoDB도 같이 꺼지지만 내용은 남습니다.
 
 ### 인증번호를 진짜 메일로 받기 (Gmail)
 처음에는 메일을 보내지 않고 `2-start.bat` 창에 인증번호를 보여 줍니다. 진짜 메일로 받으려면:
@@ -79,4 +73,4 @@ git checkout claude/admiring-galileo-oo6xla
 ## 지우고 싶을 때
 - MongoDB 프로그램과 데이터: `%LOCALAPPDATA%\timeroom-dev` 폴더 삭제
 - 파이썬 가상환경: `backend\.venv` 폴더 삭제
-- `backend\.env`, `.venv`, `*.db`는 git에 올라가지 않습니다 (`.gitignore`)
+- `backend\.env`와 `.venv`는 git에 올라가지 않습니다 (`.gitignore`)

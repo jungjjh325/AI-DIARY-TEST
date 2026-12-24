@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$RepoRoot   = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$RepoRoot   = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 $BackendDir = Join-Path $RepoRoot "backend"
 $VenvDir    = Join-Path $BackendDir ".venv"
 $VenvPy     = Join-Path $VenvDir "Scripts\python.exe"
@@ -11,6 +11,12 @@ $MongoHome  = Join-Path $DataRoot "mongodb"
 $MongoData  = Join-Path $DataRoot "mongo-data"
 $MongoLog   = Join-Path $DataRoot "mongod.log"
 $MongoPort  = 27017
+
+function Assert-Ready {
+    if (-not (Test-Path $VenvPy) -or -not (Test-Path (Join-Path $BackendDir ".env"))) {
+        Fail "아직 준비가 안 됐습니다. 먼저 1-setup.bat을 실행해 주세요."
+    }
+}
 
 function Say($msg)  { Write-Host "▶ $msg" -ForegroundColor Cyan }
 function Ok($msg)   { Write-Host "✔ $msg" -ForegroundColor Green }

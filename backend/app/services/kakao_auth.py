@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app import schemas as s
 from app.adapters.kakao import AUTHORIZE_URL, KakaoClient, KakaoCodeError, KakaoError
+from app.config import jwt_secret
 from app.db import USERS, run_transaction
 from app.errors import AppError
 from app.services import auth
@@ -59,7 +60,7 @@ async def login(db: AsyncDatabase, body: s.KakaoLoginIn, client: KakaoClient, se
     token = jwt.encode(
         {"type": SIGNUP_TOKEN_TYPE, "kakao_id": kakao.kakao_id, "iat": issued,
          "exp": issued + int(timedelta(minutes=SIGNUP_TOKEN_MINUTES).total_seconds())},
-        auth.jwt_secret(settings), algorithm=auth.ALGORITHM)
+        jwt_secret(settings), algorithm=auth.ALGORITHM)
     return s.KakaoSignupRequired(signup_token=token, nickname=kakao.nickname)
 
 
@@ -67,7 +68,7 @@ def _read_signup_token(token: str, settings, now: datetime) -> int:
     invalid = AppError(401, "INVALID_SIGNUP_TOKEN",
                        "가입 시간이 지났거나 잘못된 요청입니다. 카카오 로그인부터 다시 해 주세요.")
     try:
-        payload = jwt.decode(token, auth.jwt_secret(settings), algorithms=[auth.ALGORITHM],
+        payload = jwt.decode(token, jwt_secret(settings), algorithms=[auth.ALGORITHM],
                              options={"verify_exp": False, "verify_iat": False,
                                       "require": ["type", "kakao_id", "exp"]})
     except jwt.PyJWTError:

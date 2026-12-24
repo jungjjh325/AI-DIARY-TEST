@@ -1,4 +1,4 @@
-﻿# 1단계: 처음 한 번만. 파이썬 가상환경, 패키지, MongoDB, backend/.env를 준비한다
+﻿# 처음 한 번만. 파이썬 가상환경, 패키지, MongoDB, backend/.env를 준비한다
 . (Join-Path $PSScriptRoot "common.ps1")
 
 Write-Host ""
@@ -34,7 +34,7 @@ $envFile = Join-Path $BackendDir ".env"
 if (-not (Test-Path $envFile)) {
     $secret = & $VenvPy -c "import secrets; print(secrets.token_urlsafe(48))"
     @(
-        "# 로컬 테스트용 (dev/windows/setup.ps1이 만듦). 커밋하지 마세요.",
+        "# 로컬 테스트용 (1-setup.bat이 만듦). 커밋하지 마세요.",
         "JWT_SECRET=$secret",
         "LLM_PROVIDER=fake",
         "EMAIL_VERIFICATION_REQUIRED=true",

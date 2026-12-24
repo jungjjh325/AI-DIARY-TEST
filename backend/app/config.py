@@ -9,8 +9,9 @@ from typing import Annotated
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.errors import AppError
 
-# 실행 위치와 상관없이 backend/.env만 읽는다 (루트 .env는 프로토타입용)
+# 실행 위치와 상관없이 backend/.env만 읽는다
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 
 
@@ -73,3 +74,10 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def jwt_secret(settings: Settings) -> str:
+    """토큰 서명과 인증번호 해시에 쓰는 비밀값. 없으면 요청을 500으로 끝낸다."""
+    if not settings.JWT_SECRET:
+        raise AppError(500, "SERVER_MISCONFIGURED", "서버 설정(JWT_SECRET)이 없습니다. 관리자에게 알려 주세요.")
+    return settings.JWT_SECRET

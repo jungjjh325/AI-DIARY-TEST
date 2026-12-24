@@ -1,7 +1,7 @@
-﻿# 2단계: 서버 켜기. MongoDB → 백엔드 → 브라우저로 /docs 열기
+﻿# 서버 켜기. MongoDB → 백엔드 → 브라우저로 /docs 열기
 . (Join-Path $PSScriptRoot "common.ps1")
 
-if (-not (Test-Path $VenvPy)) { Fail "아직 준비가 안 됐습니다. 먼저 1-setup.bat을 실행해 주세요." }
+Assert-Ready
 
 $mongoProc = $null
 Push-Location $BackendDir

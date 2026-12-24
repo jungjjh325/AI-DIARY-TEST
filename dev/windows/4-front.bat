@@ -1,4 +1,4 @@
 @echo off
 chcp 65001 >nul
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0front.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\front.ps1"
 if errorlevel 1 pause

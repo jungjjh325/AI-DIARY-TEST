@@ -24,3 +24,10 @@
 - 테스트는 카카오 키 없이 가짜 카카오 클라이언트로 통과해야 한다.
 - PR 2는 건드리지 않고 통신 부분만 참고해 팀 구조로 새로 만든다.
 - 관리자·전화번호·정지 기능은 범위 밖이다.
+
+## 구현 메모 — 2026-12-24
+
+사용자가 바로 만들어 달라고 요청해 design·tests 게이트를 거치지 않고 하네스 밖에서 구현했다. 하네스 상태는 design에 멈춰 있다.
+- 코드: `backend/app/adapters/kakao.py`, `services/kakao_auth.py`, `routers/kakao_dev.py`. 테스트: `backend/tests/test_kakao_auth.py`.
+- spec과 다른 점: 별도 테스트 페이지(AC-018~020) 대신 `frontend/index.html`에 연결했다. 콜백 `/auth/kakao/callback`은 `KAKAO_DEV_FRONT_URL`을 줄 때만 열려 결과를 프론트로 넘기고, state는 프론트가 확인한다.
+- 실제 카카오 로그인은 사용자가 PC에서 확인했다.

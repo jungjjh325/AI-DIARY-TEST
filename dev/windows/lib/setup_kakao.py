@@ -6,8 +6,8 @@ from pathlib import Path
 from setup_mail import save_env
 
 REDIRECT = "http://localhost:8000/auth/kakao/callback"
-# 예전 카카오 체험(PR #2)에서 입력한 키가 남아 있으면 다시 쓴다
-OLD_ENV = Path(__file__).resolve().parents[3] / "AI-DIARY-kakao" / ".env"
+# 예전 카카오 체험 폴더에 입력한 키가 남아 있으면 다시 쓴다
+OLD_ENV = Path(__file__).resolve().parents[4] / "AI-DIARY-kakao" / ".env"
 KEYS = ("KAKAO_REST_API_KEY", "KAKAO_CLIENT_SECRET")
 
 

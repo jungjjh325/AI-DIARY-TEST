@@ -1,4 +1,4 @@
-"""일기·미디어·공유 (1단계 목)."""
+"""일기·미디어·공유 (목)."""
 from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile

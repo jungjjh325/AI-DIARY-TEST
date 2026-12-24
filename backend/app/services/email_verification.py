@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import schemas as s
 from app.adapters.mail import Mailer, MailError
+from app.config import jwt_secret
 from app.db import EMAIL_SEND_LOGS, EMAIL_VERIFICATIONS, USERS
 from app.errors import AppError
 
@@ -25,9 +26,11 @@ DAILY_PER_EMAIL = 10
 
 def _hash(settings, value: str) -> str:
     """6자리 번호는 단순 해시로는 쉽게 풀리므로 서버 비밀값으로 서명한다."""
-    if not settings.JWT_SECRET:
-        raise AppError(500, "SERVER_MISCONFIGURED", "서버 설정(JWT_SECRET)이 없습니다. 관리자에게 알려 주세요.")
-    return hmac.new(settings.JWT_SECRET.encode(), f"email-verify:{value}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(jwt_secret(settings).encode(), f"email-verify:{value}".encode(), hashlib.sha256).hexdigest()
+
+
+def email_taken() -> AppError:
+    return AppError(409, "EMAIL_TAKEN", "이미 가입한 이메일입니다.")
 
 
 def invalid_code() -> AppError:
@@ -37,7 +40,7 @@ def invalid_code() -> AppError:
 async def send_code(db: AsyncDatabase, raw_email: str, mailer: Mailer, settings, now: datetime) -> s.EmailCodeOut:
     email = raw_email.strip().lower()
     if await db[USERS].find_one({"email": email}, {"_id": 1}) is not None:
-        raise AppError(409, "EMAIL_TAKEN", "이미 가입한 이메일입니다.")
+        raise email_taken()
 
     email_hash = _hash(settings, email)
     recent = {"sent_at": {"$gt": now - timedelta(days=1)}}

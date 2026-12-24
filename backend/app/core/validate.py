@@ -1,6 +1,6 @@
-"""일기 형식 검사 (원본 validate.py 이식).
+"""일기 형식 검사.
 
-원본과 같은 형식 검사를 하되, 기준값은 인자로 받고 파일 읽기와 print는 하지 않는다.
+기준값은 인자로 받고 파일 읽기와 print는 하지 않는다.
 """
 import json
 from dataclasses import dataclass, field

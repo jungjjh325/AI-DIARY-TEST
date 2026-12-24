@@ -1,4 +1,4 @@
-"""커플 연결 (1단계 목)."""
+"""커플 연결 (목)."""
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends

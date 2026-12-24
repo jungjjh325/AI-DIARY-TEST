@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-BACKEND = Path(__file__).resolve().parents[2] / "backend"
+BACKEND = Path(__file__).resolve().parents[3] / "backend"
 sys.path.insert(0, str(BACKEND))
 from app.adapters.mail.base import MailError  # noqa: E402
 from app.adapters.mail.smtp import SmtpMailer  # noqa: E402
