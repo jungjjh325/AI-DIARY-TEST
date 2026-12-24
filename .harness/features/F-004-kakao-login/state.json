@@ -1,0 +1,33 @@
+{
+  "featureId": "F-004-kakao-login",
+  "phase": "design",
+  "blocked": null,
+  "approvals": {
+    "design": null,
+    "tests": null
+  },
+  "build": {
+    "currentTask": null,
+    "attempts": {},
+    "completed": []
+  },
+  "verify": {
+    "reviewRounds": 0
+  },
+  "history": [
+    {
+      "at": "2026-12-24T09:03:42.829Z",
+      "from": "new",
+      "to": "spec",
+      "actor": "ai",
+      "note": "new"
+    },
+    {
+      "at": "2026-12-24T09:05:12.794Z",
+      "from": "spec",
+      "to": "design",
+      "actor": "ai",
+      "note": "advance"
+    }
+  ]
+}
