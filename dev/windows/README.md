@@ -5,7 +5,7 @@
 | 파일 | 하는 일 | 언제 |
 |---|---|---|
 | `1-setup.bat` | 파이썬 가상환경·패키지 설치, MongoDB 8.0 내려받기, `backend\.env` 만들기 | 처음 한 번 |
-| `2-start.bat` | (필요하면) MongoDB 켜기 → 서버 켜기 → 브라우저에 가입·로그인 화면 열기 | 해 볼 때마다 |
+| `2-start.bat` | MongoDB 켜기 → 서버 켜기 → 브라우저에 가입·로그인 화면 열기 | 해 볼 때마다 |
 | `3-kakao.bat` | 카카오 로그인 체험용 서버 켜기 (PR #2 코드, 카카오 키 필요) | 카카오 해 볼 때 |
 
 ## 0. 미리 필요한 것
@@ -15,11 +15,11 @@
 
 저장소 받기 (처음 한 번, 명령 프롬프트에서):
 ```bat
-git clone https://github.com/jungjjh325/AI-DIARY.git
-cd AI-DIARY
+git clone https://github.com/jungjjh325/AI-DIARY-TEST.git
+cd AI-DIARY-TEST
 git checkout claude/affectionate-hamilton-c7d2x4
 ```
-그다음 탐색기에서 `AI-DIARY\dev\windows` 폴더를 엽니다.
+그다음 탐색기에서 `AI-DIARY-TEST\dev\windows` 폴더를 엽니다.
 
 > "Windows의 PC 보호" 파란 창이 뜨면 **추가 정보 → 실행**을 누르세요.
 
@@ -37,9 +37,7 @@ git checkout claude/affectionate-hamilton-c7d2x4
    - 같은 이메일로 다시 가입 → **409** (막혀야 정상), 틀린 비밀번호 → **401** (막혀야 정상)
 4. 끄기: 검은 창에서 **Ctrl + C**
 
-`2-start.bat`은 코드 버전을 알아서 구분합니다.
-- 지금 코드(MongoDB 전환 전): 저장소 안의 `backend\timeroom_local.db` 파일에 저장
-- MongoDB 전환이 끝난 코드: 내려받은 MongoDB를 켜고 거기에 저장. 창을 닫으면 MongoDB도 같이 꺼짐
+가입한 내용은 내려받은 MongoDB에 저장됩니다. 창을 닫으면 MongoDB도 같이 꺼집니다.
 
 ## 2. 카카오 로그인 해 보기 (PR #2, 확인용)
 먼저 [Kakao Developers](https://developers.kakao.com) → 내 애플리케이션에서:

@@ -23,7 +23,7 @@ if (-not (Test-Path $VenvPy)) {
 }
 Say "패키지 설치 중 (처음엔 몇 분 걸립니다)"
 & $VenvPy -m pip install --quiet --upgrade pip
-& $VenvPy -m pip install --quiet -r (Join-Path $BackendDir "requirements-dev.txt") "pymongo>=4.13,<5"
+& $VenvPy -m pip install --quiet -r (Join-Path $BackendDir "requirements-dev.txt")
 if ($LASTEXITCODE -ne 0) { Fail "패키지 설치에 실패했습니다" }
 Ok "패키지 설치 완료"
 
@@ -39,8 +39,6 @@ if (-not (Test-Path $envFile)) {
         "LLM_PROVIDER=fake",
         "MONGODB_URI=mongodb://127.0.0.1:$MongoPort/?replicaSet=rs0&directConnection=true",
         "MONGODB_DB=timeroom_local",
-        "# MongoDB 전환 전 코드용 (전환 후에는 쓰지 않음)",
-        "DATABASE_URL=sqlite:///./timeroom_local.db",
         "CORS_ORIGINS=http://localhost:5173,http://localhost:3000"
     ) | Write-Utf8NoBom -Path $envFile
     Ok "backend\.env 만듦 (JWT_SECRET은 무작위로 생성)"

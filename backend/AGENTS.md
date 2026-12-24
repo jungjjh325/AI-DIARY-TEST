@@ -1,6 +1,5 @@
 # backend/AGENTS.md — 타임룸 백엔드 작업 규칙
 
-> 루트의 `AGENTS.md`는 터미널·Streamlit 프로토타입용이다. **이 폴더(backend/)에는 이 파일을 적용한다.**
 > 기준 문서: `docs/TimeRoom_backend_v2.md` (작업 지시서). 충돌하면 지시서 > 이 파일.
 
 ## 진행 방식: 하네스(jungjjh325/harness)

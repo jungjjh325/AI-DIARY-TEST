@@ -35,9 +35,6 @@ function Find-Python {
     return $null
 }
 
-# 지금 코드가 MongoDB 버전인지 (Alembic이 없으면 MongoDB 전환이 끝난 코드)
-function Test-MongoMode { return -not (Test-Path (Join-Path $BackendDir "alembic.ini")) }
-
 function Get-Mongod {
     $exe = Get-ChildItem -Path $MongoHome -Recurse -Filter "mongod.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($exe) { return $exe.FullName } else { return $null }

@@ -57,10 +57,6 @@ def create_access_token(user_id: str, settings, now: datetime) -> str:
     return jwt.encode(payload, _secret(settings), algorithm=ALGORITHM)
 
 
-def decode_access_token(token: str, settings, now: datetime) -> str:
-    return decode_access_payload(token, settings, now)[0]
-
-
 def decode_access_payload(token: str, settings, now: datetime) -> tuple[str, int]:
     """유효하면 (user_id hex 문자열, iat). 만료는 TOKEN_EXPIRED, 그 밖의 문제는 UNAUTHORIZED (401).
 

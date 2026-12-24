@@ -1,4 +1,4 @@
-﻿# 2단계: 서버 켜기. MongoDB(필요할 때) → 백엔드 → 브라우저로 /docs 열기
+﻿# 2단계: 서버 켜기. MongoDB → 백엔드 → 브라우저로 /docs 열기
 . (Join-Path $PSScriptRoot "common.ps1")
 
 if (-not (Test-Path $VenvPy)) { Fail "아직 준비가 안 됐습니다. 먼저 1-setup.bat을 실행해 주세요." }
@@ -6,16 +6,7 @@ if (-not (Test-Path $VenvPy)) { Fail "아직 준비가 안 됐습니다. 먼저 
 $mongoProc = $null
 Push-Location $BackendDir
 try {
-    if (Test-MongoMode) {
-        Write-Host "지금 코드: MongoDB 버전" -ForegroundColor White
-        $mongoProc = Start-MongoDB
-    } else {
-        Write-Host "지금 코드: MongoDB 전환 전 버전 (SQLite 파일로 저장)" -ForegroundColor White
-        $env:DATABASE_URL = "sqlite:///./timeroom_local.db"
-        Say "DB 표 만들기 (alembic upgrade head)"
-        & $VenvPy -m alembic upgrade head
-        if ($LASTEXITCODE -ne 0) { Fail "DB 표를 만들지 못했습니다" }
-    }
+    $mongoProc = Start-MongoDB
 
     if (Test-Port 8000) { Fail "8000번 포트를 이미 다른 프로그램이 쓰고 있습니다. 열려 있는 서버 창을 닫고 다시 실행해 주세요." }
 

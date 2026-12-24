@@ -1,9 +1,0 @@
-# 사용 통계를 Streamlit 서버로 보내지 않는다 (일기 데이터 외부 전송은 OpenAI API 호출뿐)
-[browser]
-gatherUsageStats = false
-
-[server]
-headless = true
-
-[client]
-toolbarMode = "minimal"
