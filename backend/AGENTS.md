@@ -11,11 +11,15 @@
 - 지시서에 없는 결정은 임의로 확정하지 말고 질문한다. 답을 `questions.md`에 남긴다.
 
 ## 기술 규칙
-- Python 3.11+, FastAPI, SQLAlchemy 2(동기), Alembic, MySQL 8(PyMySQL). 테스트는 기본 SQLite, `TEST_DATABASE_URL`로 MySQL.
+- Python 3.11+, FastAPI, MongoDB(PyMongo Async API, `AsyncMongoClient`). SQLAlchemy·Alembic·MySQL은 쓰지 않는다(F-003에서 제거).
+- MongoDB는 트랜잭션을 위해 replica set으로 실행한다(로컬: `backend/docker-compose.yml`의 rs0, 또는 Atlas). 설정은 `MONGODB_URI`·`MONGODB_DB`.
+- 테스트는 실제 replica set MongoDB가 필요하다. `TEST_MONGODB_URI`(기본 `mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true`)로 지정하고, 테스트마다 임시 DB를 만들고 지운다.
+- 여러 문서를 함께 바꾸는 쓰기는 `app.db.run_transaction`(with_transaction)으로 한다. ID는 ObjectId이고 API에는 24자 소문자 hex 문자열로 내보낸다.
 - 구조: 라우터는 입출력만, 규칙은 `services/`, `core/`는 DB·네트워크를 모르는 순수 코드, 외부 연동은 `adapters/`(base + 구현 + fake).
 - 응답 모델은 `app/schemas`에 두고 OpenAPI가 프론트 계약이다. 필드 변경은 프론트와 먼저 맞춘다.
 - 에러는 항상 `{"error": {"code", "message"}}`, 메시지는 한국어. `app.errors.AppError`를 던진다.
-- 스키마 변경은 Alembic 마이그레이션으로만 한다(`alembic revision --autogenerate`). 이미 머지된 마이그레이션은 고치지 않는다.
+- 컬렉션·인덱스는 `app/db.py`의 `ensure_indexes`에서만 정의한다(앱 시작 때 자동 실행, 여러 번 실행해도 안전해야 한다). 이미 배포된 인덱스의 이름·옵션을 바꿀 때는 기존 인덱스 처리 방법을 함께 적는다.
+- DB 접속 주소·비밀번호는 로그와 에러 메시지에 그대로 남기지 않는다(`app.db.redact_uri` 사용).
 
 ## 이어받는 규칙 (기존 프로토타입에서)
 - 비밀값(OPENAI_API_KEY, JWT_SECRET 등)은 환경변수만. 코드·저장소에 넣지 않는다. `.env`는 커밋 금지.
@@ -27,5 +31,6 @@
 
 ## 명령 (저장소 루트에서)
 - 테스트: `harness test` (또는 harness.yaml의 commands.test)
-- 린트: `cd backend && ruff check app alembic`
+- 린트: `cd backend && ruff check app tests`
+- MongoDB: `cd backend && docker compose up -d` (또는 `mongod --replSet rs0` 직접 실행, backend/README.md 참고)
 - 서버: `cd backend && uvicorn app.main:app --reload` → http://127.0.0.1:8000/docs
