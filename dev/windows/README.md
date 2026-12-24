@@ -8,6 +8,7 @@
 | `2-start.bat` | MongoDB 켜기 → 서버 켜기 → 브라우저에 가입·로그인 화면 열기 | 해 볼 때마다 |
 | `3-kakao.bat` | 카카오 로그인 체험용 서버 켜기 (PR #2 코드, 카카오 키 필요) | 카카오 해 볼 때 |
 | `4-front.bat` | 로그인·회원가입 화면 열기 (`http://localhost:5173`) | `2-start.bat`을 켠 뒤 |
+| `5-db.bat` | DB에 저장된 회원 보기 | `2-start.bat`을 켠 뒤 |
 
 ## 0. 미리 필요한 것
 - **파이썬 3.11 이상**: 없으면 명령 프롬프트에서 `winget install Python.Python.3.12`, 또는 python.org에서 설치(설치 화면에서 **Add python.exe to PATH** 체크)
@@ -18,7 +19,7 @@
 ```bat
 git clone https://github.com/jungjjh325/AI-DIARY-TEST.git
 cd AI-DIARY-TEST
-git checkout claude/affectionate-hamilton-c7d2x4
+git checkout claude/admiring-galileo-oo6xla
 ```
 그다음 탐색기에서 `AI-DIARY-TEST\dev\windows` 폴더를 엽니다.
 
@@ -30,8 +31,9 @@ git checkout claude/affectionate-hamilton-c7d2x4
 3. 화면에서:
    - **POST /api/v1/auth/signup** 클릭 → **Try it out** → 아래처럼 바꾸고 **Execute**
      ```json
-     {"email": "me@test.com", "password": "pass1234!", "nickname": "나"}
+     {"email": "me@test.com", "password": "pass1234!", "nickname": "나", "code": "123456"}
      ```
+     `code`는 먼저 **POST /api/v1/auth/email/send**를 실행하면 서버 창에 나오는 인증번호 6자리
      → 아래 응답이 **201**이고 `access_token`이 보이면 가입 성공
    - **POST /api/v1/auth/login** → 같은 이메일·비밀번호 → **200**이면 로그인 성공
    - 맨 위 오른쪽 **Authorize** 버튼에 `access_token` 값(따옴표 빼고)을 붙여 넣기 → **GET /api/v1/rooms** 실행 → **200**이면 로그인 상태로 API 사용 가능
@@ -39,6 +41,18 @@ git checkout claude/affectionate-hamilton-c7d2x4
 4. 끄기: 검은 창에서 **Ctrl + C**
 
 가입한 내용은 내려받은 MongoDB에 저장됩니다. 창을 닫으면 MongoDB도 같이 꺼집니다.
+
+### 인증번호를 진짜 메일로 받기 (Gmail)
+처음에는 메일을 보내지 않고 `2-start.bat` 창에 인증번호를 보여 줍니다. 진짜 메일로 받으려면:
+1. 보낼 구글 계정에 2단계 인증을 켜고 https://myaccount.google.com/apppasswords 에서 앱 비밀번호 만들기
+2. `backend\.env`에서 아래처럼 바꾸기 (줄이 없으면 추가, 앱 비밀번호는 공백 없이)
+   ```
+   EMAIL_VERIFICATION_REQUIRED=true
+   EMAIL_PROVIDER=smtp
+   SMTP_USER=내계정@gmail.com
+   SMTP_PASSWORD=앱비밀번호16자
+   ```
+3. `2-start.bat` 다시 켜기
 
 ## 2. 카카오 로그인 해 보기 (PR #2, 확인용)
 먼저 [Kakao Developers](https://developers.kakao.com) → 내 애플리케이션에서:

@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_MINUTES: int = 30
     REFRESH_TOKEN_DAYS: int = 14
 
+    # 이메일 인증. true면 인증번호 없이는 이메일 가입을 받지 않는다
+    EMAIL_VERIFICATION_REQUIRED: bool = False
+    # console(메일 대신 서버 창에 표시, 개발용) | smtp(실제 발송)
+    EMAIL_PROVIDER: str = "console"
+    EMAIL_DAILY_LIMIT: int = 200  # 서버 전체의 하루 발송 상한
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 465
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+
     # LLM 제공자: openai | fake (fake는 키 없이 정해진 답을 준다. 프론트 개발용)
     LLM_PROVIDER: str = "openai"
 

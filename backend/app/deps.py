@@ -12,7 +12,7 @@ from app.services.auth import decode_access_payload, from_db_time
 # OpenAPI(/docs)에 Bearer 인증 방식을 노출한다. 오류 형식은 직접 만든다(auto_error=False).
 bearer_scheme = HTTPBearer(auto_error=False, description="로그인 후 받은 access_token")
 
-__all__ = ["bearer_scheme", "get_current_user", "get_db", "get_llm", "get_now", "get_settings_dep"]
+__all__ = ["bearer_scheme", "get_current_user", "get_db", "get_llm", "get_mailer", "get_now", "get_settings_dep"]
 
 
 def get_now(request: Request) -> datetime:
@@ -22,6 +22,10 @@ def get_now(request: Request) -> datetime:
 
 def get_llm(request: Request):
     return request.app.state.llm
+
+
+def get_mailer(request: Request):
+    return request.app.state.mailer
 
 
 def get_settings_dep(request: Request):

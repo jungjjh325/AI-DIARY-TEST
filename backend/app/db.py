@@ -30,6 +30,8 @@ SURVEYS = "surveys"
 ROOMS = "rooms"
 PERSONAS = "personas"
 CHAT_MESSAGES = "chat_messages"
+EMAIL_VERIFICATIONS = "email_verifications"
+EMAIL_SEND_LOGS = "email_send_logs"
 
 _OBJECT_ID_RE = re.compile(r"^[0-9a-f]{24}$")
 _REDACTED = "<가린 URI>"
@@ -73,6 +75,12 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
         [("room_id", ASCENDING), ("created_at", ASCENDING), ("_id", ASCENDING)],
         name="chat_messages_room_order",
     )
+    await db[EMAIL_VERIFICATIONS].create_index([("email", ASCENDING)], name="email_verifications_email_unique",
+                                               unique=True)
+    await db[EMAIL_VERIFICATIONS].create_index([("expires_at", ASCENDING)], name="email_verifications_expires_ttl",
+                                               expireAfterSeconds=0)
+    await db[EMAIL_SEND_LOGS].create_index([("sent_at", ASCENDING)], name="email_send_logs_ttl",
+                                           expireAfterSeconds=24 * 60 * 60)
 
 
 async def run_transaction(db: AsyncDatabase, fn: Callable[[AsyncClientSession], Awaitable[T]]) -> T:

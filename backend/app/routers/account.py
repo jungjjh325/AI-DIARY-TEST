@@ -5,18 +5,25 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app import schemas as s
-from app.deps import get_current_user, get_db, get_llm, get_now, get_settings_dep
+from app.deps import get_current_user, get_db, get_llm, get_mailer, get_now, get_settings_dep
 from app.errors import AppError
-from app.services import auth, persona, survey, users
+from app.services import auth, email_verification, persona, survey, users
 
 public = APIRouter()
 protected = APIRouter()
 
 
+@public.post("/auth/email/send", response_model=s.EmailCodeOut, tags=["auth"])
+async def send_email_code(body: s.EmailCodeIn, db: AsyncDatabase = Depends(get_db), mailer=Depends(get_mailer),
+                          settings=Depends(get_settings_dep), now: datetime = Depends(get_now)):
+    """가입용 인증번호를 메일로 보낸다. 5분 유효, 1분에 한 번. 너무 자주 보내면 429, 이미 가입했으면 409."""
+    return await email_verification.send_code(db, body.email, mailer, settings, now)
+
+
 @public.post("/auth/signup", response_model=s.TokenPair, status_code=201, tags=["auth"])
 async def signup(body: s.SignupIn, db: AsyncDatabase = Depends(get_db), settings=Depends(get_settings_dep),
                  now: datetime = Depends(get_now)):
-    """가입하고 바로 로그인 토큰을 받는다. 이메일 중복은 409 EMAIL_TAKEN."""
+    """가입하고 바로 로그인 토큰을 받는다. 이메일 중복은 409 EMAIL_TAKEN, 인증번호가 틀리면 400 INVALID_EMAIL_CODE."""
     return await auth.signup(db, body, settings, now)
 
 

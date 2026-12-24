@@ -37,6 +37,11 @@ if (-not (Test-Path $envFile)) {
         "# 로컬 테스트용 (dev/windows/setup.ps1이 만듦). 커밋하지 마세요.",
         "JWT_SECRET=$secret",
         "LLM_PROVIDER=fake",
+        "EMAIL_VERIFICATION_REQUIRED=true",
+        "# console = 인증번호를 서버 창에 표시, smtp = 실제 메일 발송(아래 두 값 필요)",
+        "EMAIL_PROVIDER=console",
+        "SMTP_USER=",
+        "SMTP_PASSWORD=",
         "MONGODB_URI=mongodb://127.0.0.1:$MongoPort/?replicaSet=rs0&directConnection=true",
         "MONGODB_DB=timeroom_local",
         "CORS_ORIGINS=http://localhost:5173,http://localhost:3000"

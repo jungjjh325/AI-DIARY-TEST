@@ -25,6 +25,16 @@ class SignupIn(_Model):
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=255)
     password: str = Field(min_length=8, max_length=128)
     nickname: str = Field(min_length=1, max_length=30)
+    code: str | None = Field(default=None, pattern=r"^[0-9]{6}$", description="메일로 받은 인증번호 6자리")
+
+
+class EmailCodeIn(_Model):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=255)
+
+
+class EmailCodeOut(_Model):
+    expires_in: int = Field(description="인증번호 유효 시간(초)")
+    resend_after: int = Field(description="다시 보낼 수 있을 때까지(초)")
 
 
 class LoginIn(_Model):

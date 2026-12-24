@@ -13,8 +13,9 @@ from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from app import schemas as s
-from app.db import REFRESH_TOKENS, USERS, parse_object_id, run_transaction
+from app.db import EMAIL_VERIFICATIONS, REFRESH_TOKENS, USERS, parse_object_id, run_transaction
 from app.errors import AppError
+from app.services import email_verification
 
 _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("timeroom-dummy-password")  # 없는 이메일도 같은 시간이 걸리게
@@ -165,16 +166,25 @@ async def signup(db: AsyncDatabase, body: s.SignupIn, settings, now: datetime) -
     """사용자와 refresh 토큰을 한 트랜잭션으로 만든다. 같은 이메일은 고유 인덱스가 막는다(409)."""
     email = body.email.strip().lower()
     nickname = body.nickname.strip()
-    # argon2 해시는 무거우므로 트랜잭션 밖, 스레드풀에서 먼저 끝낸다
-    password_hash = await run_in_threadpool(hash_password, body.password)
     if await db[USERS].find_one({"email": email}, {"_id": 1}) is not None:
         raise _email_taken()
+    verified = None
+    if body.code is not None:
+        verified = await email_verification.check_code(db, email, body.code, settings, now)
+    elif settings.EMAIL_VERIFICATION_REQUIRED:
+        raise AppError(400, "EMAIL_CODE_REQUIRED", "이메일 인증번호를 입력해 주세요.")
+    # argon2 해시는 무거우므로 트랜잭션 밖, 스레드풀에서 먼저 끝낸다
+    password_hash = await run_in_threadpool(hash_password, body.password)
 
     async def _txn(session: AsyncClientSession) -> s.TokenPair:
         # 재시도될 수 있으므로 ObjectId는 시도마다 새로 만든다
         user = {"_id": ObjectId(), "email": email, "password_hash": password_hash, "nickname": nickname,
                 "created_at": now, "rev": 0}
         await db[USERS].insert_one(user, session=session)
+        if verified is not None:  # 인증번호는 한 번만 쓴다. 그 사이 새 번호를 받았으면 무효
+            used = await db[EMAIL_VERIFICATIONS].delete_one(verified, session=session)
+            if used.deleted_count != 1:
+                raise email_verification.invalid_code()
         return await issue_tokens(db, user, settings, now, session=session)
 
     try:

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.llm import LLMClient, make_llm
+from app.adapters.mail import Mailer, make_mailer
 from app.config import Settings, get_settings
 from app.db import make_mongo_client, try_ensure_indexes
 from app.errors import register_error_handlers
@@ -49,15 +50,17 @@ def create_app(
     settings: Settings | None = None,
     *,
     llm: LLMClient | None = None,
+    mailer: Mailer | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
-    """llm·clock은 테스트에서 가짜 LLM과 고정 시각을 넣을 때 쓴다."""
+    """llm·mailer·clock은 테스트에서 가짜 LLM·메일과 고정 시각을 넣을 때 쓴다."""
     settings = settings or get_settings()
     # pymongo DEBUG 명령 로그에는 문서 내용(설문 답·대화·토큰 해시)이 담기므로 끈다
     logging.getLogger("pymongo").setLevel(logging.WARNING)
     app = FastAPI(title="TimeRoom API", version="0.1.0", description=DESCRIPTION, lifespan=lifespan)
     app.state.settings = settings
     app.state.llm = llm or make_llm(settings)
+    app.state.mailer = mailer or make_mailer(settings)
     app.state.clock = clock or _utcnow
 
     if settings.CORS_ORIGINS:

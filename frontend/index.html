@@ -11,6 +11,7 @@
   label { display: block; margin-bottom: 8px; font-size: 14px; }
   input, button { width: 100%; padding: 10px; box-sizing: border-box; font-size: 16px; }
   button { cursor: pointer; }
+  #send { margin-bottom: 8px; }
   #kakao { background: #fee500; border: 0; margin-bottom: 16px; }
   #msg { min-height: 24px; white-space: pre-wrap; }
   [hidden] { display: none; }
@@ -25,7 +26,7 @@
     <h2>로그인</h2>
     <label>아이디(이메일) <input name="email" type="email" autocomplete="username" required></label>
     <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
-    <button>로그인</button>
+    <button type="submit">로그인</button>
   </form>
 
   <button id="kakao" type="button">카카오 로그인</button>
@@ -33,9 +34,11 @@
   <form id="signup">
     <h2>회원가입</h2>
     <label>아이디(이메일) <input name="email" type="email" autocomplete="username" required></label>
+    <button id="send" type="button">인증번호 받기</button>
+    <label>인증번호 6자리 <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" title="숫자 6자리" required></label>
     <label>비밀번호(8자 이상) <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
     <label>닉네임 <input name="nickname" maxlength="30" pattern=".*\S.*" title="닉네임을 입력해 주세요" required></label>
-    <button>회원가입</button>
+    <button type="submit">회원가입</button>
   </form>
 </div>
 
@@ -75,7 +78,7 @@ function show(data) {
 for (const name of ["login", "signup"]) {
   $(name).addEventListener("submit", async (e) => {
     e.preventDefault();
-    const form = e.target, button = form.querySelector("button");
+    const form = e.target, button = form.querySelector("[type=submit]");
     button.disabled = true;
     $("msg").textContent = "";
     try {
@@ -87,6 +90,21 @@ for (const name of ["login", "signup"]) {
     button.disabled = false;
   });
 }
+
+$("send").addEventListener("click", async () => {
+  const email = $("signup").elements.email;
+  if (!email.reportValidity()) return;
+  $("send").disabled = true;
+  $("msg").textContent = "";
+  try {
+    const sent = await call("/auth/email/send", { email: email.value });
+    $("msg").textContent = "인증번호를 보냈습니다. " + sent.expires_in / 60 + "분 안에 입력해 주세요.";
+    setTimeout(() => { $("send").disabled = false; }, sent.resend_after * 1000);
+  } catch (err) {
+    $("msg").textContent = err.message;
+    $("send").disabled = false;
+  }
+});
 
 $("logout").addEventListener("click", async () => {
   try {

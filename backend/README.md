@@ -56,6 +56,8 @@ cp .env.example .env
 | `JWT_SECRET` | **꼭 넣는다.** 길고 무작위인 값(`python -c "import secrets; print(secrets.token_urlsafe(48))"`). 없으면 로그인 경로가 500 `SERVER_MISCONFIGURED` |
 | `LLM_PROVIDER` | `fake`면 OpenAI 키 없이 정해진 답을 준다(프론트 개발용). 실제 AI는 `openai` |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | `LLM_PROVIDER=openai`일 때만 필요 |
+| `EMAIL_VERIFICATION_REQUIRED` | `true`면 이메일 가입에 인증번호가 필요하다. 운영에서는 `true`로 둔다 |
+| `EMAIL_PROVIDER` | `console`이면 메일 대신 인증번호를 서버 창에 표시(개발용), `smtp`면 실제 발송. `SMTP_USER`·`SMTP_PASSWORD`(Gmail은 앱 비밀번호) 필요 |
 | `CORS_ORIGINS` | 프론트 개발 서버 주소(쉼표로 여러 개) |
 
 `.env`에는 비밀값이 들어가므로 절대 커밋하지 않는다.
@@ -92,6 +94,7 @@ python3 -m pytest backend/tests -q -c backend/pytest.ini --rootdir=. --import-mo
 - ID: 사용자·방·대화 메시지의 `id`(`user.id`, `room_id` 등)는 24자 문자열(MongoDB ObjectId, 예: `"65a1f0c2e4b0a1b2c3d4e5f6"`)이다. 숫자로 바꾸지 말고 문자열 그대로 쓴다. 형식이 틀린 ID는 404 `NOT_FOUND`.
 - 에러는 항상 `{"error": {"code": "...", "message": "한국어 안내"}}`. `code`로 분기하고 `message`는 그대로 보여 줘도 된다.
 - 인증: `Authorization: Bearer <access_token>`. 없거나 무효하면 401 `UNAUTHORIZED`, 만료(30분)면 401 `TOKEN_EXPIRED` → `POST /auth/refresh`로 새 토큰을 받는다. refresh 토큰은 한 번 쓰면 폐기되고 새로 온다(14일). refresh도 401이면 다시 로그인.
+- 이메일 가입: `POST /auth/email/send` `{email}` → 메일로 온 6자리 번호를 `POST /auth/signup`의 `code`에 넣는다. 번호는 5분 유효, 5번 틀리면 폐기, 재발송은 1분 뒤. 틀리면 400 `INVALID_EMAIL_CODE`, 없으면 400 `EMAIL_CODE_REQUIRED`.
 - 설문: `PUT /survey`는 바로 응답하고 방은 `building`. `GET /rooms/{room_id}`를 몇 초마다 확인해 `built`가 되면 대화, `failed`면 `POST /rooms/{id}/build`로 다시 시도.
 - 대화: `POST /rooms/{id}/chat` → `{reply, evidence}`. 방이 `built`가 아니면 409 `ROOM_NOT_READY`, AI 실패는 502 `LLM_ERROR`(다시 보내면 됨).
 - CORS: `.env`의 `CORS_ORIGINS`에 프론트 개발 서버 주소를 쉼표로 넣는다.
