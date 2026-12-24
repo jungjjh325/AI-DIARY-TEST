@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 일기장</title>
+<style>
+  body { font-family: sans-serif; max-width: 320px; margin: 40px auto; padding: 0 16px; }
+  form, #me { border: 1px solid #ccc; padding: 16px; margin-bottom: 16px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  label { display: block; margin-bottom: 8px; font-size: 14px; }
+  input, button { width: 100%; padding: 10px; box-sizing: border-box; font-size: 16px; }
+  button { cursor: pointer; }
+  #kakao { background: #fee500; border: 0; margin-bottom: 16px; }
+  #msg { min-height: 24px; white-space: pre-wrap; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>AI 일기장</h1>
+<p id="msg" role="status"></p>
+
+<div id="guest">
+  <form id="login">
+    <h2>로그인</h2>
+    <label>아이디(이메일) <input name="email" type="email" autocomplete="username" required></label>
+    <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
+    <button>로그인</button>
+  </form>
+
+  <button id="kakao" type="button">카카오 로그인</button>
+
+  <form id="signup">
+    <h2>회원가입</h2>
+    <label>아이디(이메일) <input name="email" type="email" autocomplete="username" required></label>
+    <label>비밀번호(8자 이상) <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+    <label>닉네임 <input name="nickname" maxlength="30" pattern=".*\S.*" title="닉네임을 입력해 주세요" required></label>
+    <button>회원가입</button>
+  </form>
+</div>
+
+<div id="me" hidden>
+  <h2><span id="nickname"></span>님, 로그인됐습니다</h2>
+  <p id="email"></p>
+  <button id="logout" type="button">로그아웃</button>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000/api/v1";
+const $ = (id) => document.getElementById(id);
+let tokens = null; // 새로고침하면 로그아웃된다
+
+async function call(path, body, token) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  let res;
+  try {
+    res = await fetch(API + path, { method: "POST", headers, body: JSON.stringify(body) });
+  } catch {
+    throw new Error("서버에 연결할 수 없습니다. 백엔드가 켜져 있는지 확인해 주세요.");
+  }
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error?.message || "오류가 났습니다. (" + res.status + ")");
+  return data;
+}
+
+function show(data) {
+  tokens = data;
+  $("guest").hidden = !!data;
+  $("me").hidden = !data;
+  $("nickname").textContent = data ? data.user.nickname : "";
+  $("email").textContent = data?.user.email || "";
+}
+
+for (const name of ["login", "signup"]) {
+  $(name).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target, button = form.querySelector("button");
+    button.disabled = true;
+    $("msg").textContent = "";
+    try {
+      show(await call("/auth/" + name, Object.fromEntries(new FormData(form))));
+      form.reset();
+    } catch (err) {
+      $("msg").textContent = err.message;
+    }
+    button.disabled = false;
+  });
+}
+
+$("logout").addEventListener("click", async () => {
+  try {
+    await call("/auth/logout", { refresh_token: tokens.refresh_token }, tokens.access_token);
+    $("msg").textContent = "로그아웃했습니다.";
+  } catch (err) {
+    $("msg").textContent = err.message;
+  }
+  show(null);
+});
+
+// TODO: 백엔드 카카오 로그인(F-004)이 끝나면 연결한다
+$("kakao").addEventListener("click", () => {
+  $("msg").textContent = "카카오 로그인은 아직 준비 중입니다.";
+});
+</script>
+</body>
+</html>

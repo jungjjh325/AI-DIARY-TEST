@@ -7,6 +7,7 @@
 | `1-setup.bat` | 파이썬 가상환경·패키지 설치, MongoDB 8.0 내려받기, `backend\.env` 만들기 | 처음 한 번 |
 | `2-start.bat` | MongoDB 켜기 → 서버 켜기 → 브라우저에 가입·로그인 화면 열기 | 해 볼 때마다 |
 | `3-kakao.bat` | 카카오 로그인 체험용 서버 켜기 (PR #2 코드, 카카오 키 필요) | 카카오 해 볼 때 |
+| `4-front.bat` | 로그인·회원가입 화면 열기 (`http://localhost:5173`) | `2-start.bat`을 켠 뒤 |
 
 ## 0. 미리 필요한 것
 - **파이썬 3.11 이상**: 없으면 명령 프롬프트에서 `winget install Python.Python.3.12`, 또는 python.org에서 설치(설치 화면에서 **Add python.exe to PATH** 체크)
