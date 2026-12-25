@@ -74,11 +74,15 @@ async def delete_me(user: dict = Depends(get_current_user), db: AsyncDatabase = 
     await users.delete_account(db, user["_id"])
 
 
-@protected.put("/survey", response_model=s.SurveyOut, tags=["survey"])
+@protected.put("/survey", response_model=s.SurveyOut, tags=["survey"],
+               responses={409: {"description": "이미 설문을 냈음 (SURVEY_ALREADY_SUBMITTED)"}})
 async def put_survey(body: s.SurveyIn, request: Request, background: BackgroundTasks,
                      user: dict = Depends(get_current_user), db: AsyncDatabase = Depends(get_db),
                      llm=Depends(get_llm), now: datetime = Depends(get_now)):
-    """설문을 저장하고 임시 인격 생성을 시작한다(방 status=building). 다시 내면 인격을 새로 만들고 대화 기록을 지운다.
+    """설문을 저장하고 임시 인격 생성을 시작한다(방 status=building). 계정당 한 번만 낼 수 있다.
+
+    이미 냈으면 409 SURVEY_ALREADY_SUBMITTED. 저장에 실패했으면 다시 낼 수 있고, 인격 생성만 실패했으면
+    `POST /rooms/{room_id}/build`로 다시 만든다. 응답을 못 받았으면 `GET /survey`로 room_id를 확인한다.
 
     생성이 끝났는지는 `GET /rooms/{room_id}`의 status로 확인한다.
     """

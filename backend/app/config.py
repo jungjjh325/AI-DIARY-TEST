@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.errors import AppError
@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     MIN_CHARS_PER_DIARY: int = 100
     MIN_TOTAL_CHARS: int = 0
     AUTO_BUILD: bool = True
+    # 인격 생성이 이 시간(초) 안에 안 끝나면(서버 재시작 등) 방을 failed로 바꿔 다시 만들 수 있게 한다
+    BUILD_TIMEOUT_SECONDS: int = Field(default=300, gt=0)
 
     # 비밀값·모델명: 기본값 없음
     OPENAI_API_KEY: str | None = None

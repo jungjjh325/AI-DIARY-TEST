@@ -69,7 +69,7 @@ media            id, user_id, diary_id NULL, kind(photo|audio), storage_key,
 surveys          id, user_id UQ, answers JSON, created_at
 rooms            id, user_id, kind(survey|diary), seq,
                  status(collecting|ready|building|built|failed),
-                 period_start NULL, period_end NULL, created_at
+                 period_start NULL, period_end NULL, created_at, build_started_at
                  UQ(user_id, kind, seq)
 room_diaries     room_id, diary_id, diary_date, content_snapshot
                  PK(room_id, diary_id)
@@ -98,14 +98,14 @@ share_media      share_id, media_id
 | `GET /auth/kakao/start`, `POST /auth/kakao`, `POST /auth/kakao/signup` | 카카오 로그인·가입 |
 | `DELETE /users/me` | 계정·일기·파일 전부 삭제 |
 | `GET /meta` | 감정 목록, 감정 이유 선택지, 설문 문항, 고지 문구 |
-| `PUT /survey`, `GET /survey` | 저장 후 임시 인격 방 생성 → `room_id` |
+| `PUT /survey`, `GET /survey` | 저장 후 임시 인격 방 생성 → `room_id`. **계정당 한 번**, 이미 냈으면 409 `SURVEY_ALREADY_SUBMITTED` |
 | `PUT /diaries/{date}` | 생성·수정 `{content, emotion, emotion_reason, source, media_ids}` |
 | `GET /diaries?from=&to=`, `GET·DELETE /diaries/{date}` | 목록·상세·삭제 |
 | `POST /media` | multipart 업로드 → `media_id` |
 | `GET /media/{id}` | 본인 또는 활성 공유를 받은 상대 |
 | `POST /media/{id}/transcribe` | 음성 → 텍스트 |
 | `GET /rooms`, `GET /rooms/{id}` | 상태, 진행률 `{count, required}`, 프로필 요약 |
-| `POST /rooms/{id}/build` | `ready`·`failed`에서 생성 (202). 중복 실행 막기 |
+| `POST /rooms/{id}/build` | `ready`·`failed`·멈춘 `building`에서 생성 (202). 중복 실행 막기 |
 | `POST /rooms/{id}/chat` | `{message, mood}` → `{reply, evidence:[{date, snippet}]}` |
 | `GET·DELETE /rooms/{id}/chat` | 기록 조회·초기화 |
 | `POST /couple/invites`, `POST /couple/accept` | 초대·연결 (자기 초대, 중복 연결 거부) |
@@ -125,7 +125,7 @@ share_media      share_id, media_id
 
 ### 6.2 인격 생성
 - `ready → building → built | failed`. LLM 호출은 백그라운드에서 하고 그동안 DB 트랜잭션을 열어 두지 않는다.
-- 서버 재시작으로 `building`에 멈춘 방은 일정 시간 뒤 `failed`로 바꾼다.
+- 서버 재시작으로 `building`에 멈춘 방은 5분(`BUILD_TIMEOUT_SECONDS`) 뒤 `failed`로 바꾼다. 방을 조회하거나 다시 만들 때 처리한다.
 - 임시 인격: 설문용 프롬프트를 `prompts/survey_prompt.txt`로 **새로** 만들고 같은 `Profile` 구조를 쓴다. 근거 문장과 사건 기록은 빈 목록, `추정: true`. 초안은 AI 담당 검토 대상으로 표시한다.
 - 설문 방의 `{{시작날짜}}`, `{{끝날짜}}`에는 설문 작성일을 넣는다.
 

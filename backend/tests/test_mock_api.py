@@ -306,7 +306,8 @@ def test_ac_007_mock_response_contract(
     op = _operation(spec, method, PREFIX + oapi_path)
 
     # 2단계 준비 데이터: 설문 방을 만들고, 실제 refresh 토큰·올바른 설문 답을 쓴다
-    room_id = make_survey_room(client, auth_headers)
+    # F-005: 설문은 한 번만 낼 수 있으므로 설문 제출 사례는 방을 미리 만들지 않는다
+    room_id = None if kwargs == SURVEY else make_survey_room(client, auth_headers)
     if kwargs == REFRESH:
         kwargs = {"json": {"refresh_token": login_tokens(client)["refresh_token"]}}
     elif kwargs == SURVEY:

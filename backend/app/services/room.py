@@ -1,4 +1,6 @@
 """시간의 방: 조회(본인 것만), 응답 변환, 인격 생성 재요청."""
+from datetime import datetime, timedelta
+
 from bson import ObjectId
 from pymongo import ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
@@ -23,6 +25,19 @@ async def get_room(db: AsyncDatabase, user: dict, room_id: str) -> dict:
     if room is None:
         raise not_found()
     return room
+
+
+def expired_build(settings, now: datetime) -> dict:
+    """제한 시간이 지난 building 방의 조건. 시작 시각이 없는 옛 방도 멈춘 것으로 본다."""
+    cutoff = now - timedelta(seconds=settings.BUILD_TIMEOUT_SECONDS)
+    return {"status": "building",
+            "$or": [{"build_started_at": {"$lte": cutoff}}, {"build_started_at": {"$exists": False}}]}
+
+
+async def fail_expired_builds(db: AsyncDatabase, user: dict, settings, now: datetime) -> None:
+    """이 사용자의 멈춘 방을 failed로 바꾼다. 조건을 갱신과 함께 평가하므로 그 사이 새로 시작한 생성은 바뀌지 않는다."""
+    await db[ROOMS].update_many({"user_id": user["_id"], **expired_build(settings, now)},
+                                {"$set": {"status": "failed"}, "$inc": {"rev": 1}})
 
 
 async def list_rooms(db: AsyncDatabase, user: dict) -> list[dict]:
@@ -58,14 +73,16 @@ async def room_out(db: AsyncDatabase, room: dict, settings) -> s.RoomOut:
     )
 
 
-async def request_build(db: AsyncDatabase, user: dict, room_id: str) -> dict:
-    """ready·failed 방만 다시 만들 수 있다. 조건부 갱신으로 같은 요청이 동시에 와도 한 번만 building이 된다."""
+async def request_build(db: AsyncDatabase, user: dict, room_id: str, settings, now: datetime) -> dict:
+    """ready·failed 방과 멈춘 building 방만 다시 만들 수 있다. 조건부 갱신으로 같은 요청이 동시에 와도 한 번만
+    building이 된다."""
     oid = parse_object_id(room_id)
     if oid is None:
         raise not_found()
     room = await db[ROOMS].find_one_and_update(
-        {"_id": oid, "user_id": user["_id"], "status": {"$in": ["ready", "failed"]}},
-        {"$set": {"status": "building", "build_id": ObjectId()}, "$inc": {"rev": 1}},
+        {"_id": oid, "user_id": user["_id"],
+         "$or": [{"status": {"$in": ["ready", "failed"]}}, expired_build(settings, now)]},
+        {"$set": {"status": "building", "build_id": ObjectId(), "build_started_at": now}, "$inc": {"rev": 1}},
         return_document=ReturnDocument.AFTER,
     )
     if room is not None:

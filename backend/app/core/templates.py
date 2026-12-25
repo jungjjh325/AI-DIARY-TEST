@@ -3,6 +3,7 @@
 프롬프트에 JSON 중괄호가 들어 있으므로 str.format 대신
 {{이름}} 자리표시자를 str.replace로 치환한다.
 """
+import re
 from pathlib import Path
 
 PROMPT_DIR = Path(__file__).resolve().parent / "prompts"  # backend/app/core/prompts
@@ -17,10 +18,13 @@ def load_prompt(name: str) -> str:
 
 
 def render_template(template: str, values: dict[str, str]) -> str:
-    """{{키}}를 값으로 바꾸고, 남은 {{가 있으면 에러를 낸다."""
+    """{{키}}를 값으로 바꾸고, 남은 {{가 있으면 에러를 낸다.
+
+    값에 든 {{는 자리표시자로 오해하지 않게 { {로 벌린다(사용자 답이나 인격에 들어 있을 수 있다).
+    """
     result = template
     for key, value in values.items():
-        result = result.replace("{{" + key + "}}", str(value))
+        result = result.replace("{{" + key + "}}", re.sub(r"\{(?=\{)", "{ ", str(value)))
     if "{{" in result:
         start = result.index("{{")
         end = result.find("}}", start)

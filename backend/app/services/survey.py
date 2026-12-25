@@ -2,18 +2,19 @@
 from datetime import datetime
 
 from bson import ObjectId
-from pymongo import ReturnDocument
 from pymongo.asynchronous.client_session import AsyncClientSession
 from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
 from app import schemas as s
 from app.core import meta_values
-from app.db import CHAT_MESSAGES, PERSONAS, ROOMS, SURVEYS, USERS, run_transaction
+from app.db import ROOMS, SURVEYS, USERS, run_transaction
 from app.errors import AppError
 
 SURVEY_ROOM_SEQ = 1
-MAX_ANSWER_CHARS = 500  # 답 하나의 최대 글자 수 (프롬프트가 너무 길어지지 않게)
+# 답 하나의 최대 크기. 설문은 다시 낼 수 없으므로 프롬프트가 너무 길어질 답은 저장하지 않는다
+MAX_ANSWER_CHARS = 500  # 배열이면 합친 글자 수
+MAX_ANSWER_ITEMS = 10
 
 
 def _invalid(detail: str) -> AppError:
@@ -34,7 +35,9 @@ def validate_answers(answers: dict, questions: list[dict]) -> None:
         values = value if isinstance(value, list) else [value]
         if not values or any(not isinstance(v, str) or not v.strip() for v in values):
             raise _invalid(f"{q['id']} 답이 비어 있음")
-        if any(len(v) > MAX_ANSWER_CHARS for v in values):
+        if len(values) > MAX_ANSWER_ITEMS:
+            raise _invalid(f"{q['id']} 답이 {MAX_ANSWER_ITEMS}개를 넘음")
+        if sum(len(v) for v in values) > MAX_ANSWER_CHARS:
             raise _invalid(f"{q['id']} 답이 {MAX_ANSWER_CHARS}자를 넘음")
         if q["kind"] == "choice":
             if isinstance(value, list) or value not in q["choices"]:
@@ -49,14 +52,11 @@ async def survey_room(db: AsyncDatabase, user: dict) -> dict | None:
     return await db[ROOMS].find_one({"user_id": user["_id"], "kind": "survey", "seq": SURVEY_ROOM_SEQ})
 
 
-# 동시 제출 때 upsert가 겹치면 나는 중복 키 (트랜잭션 전체를 한 번 더 실행하면 기존 문서를 갱신한다)
-_RETRY_KEYS = ({"user_id": 1}, {"user_id": 1, "kind": 1, "seq": 1})
-
-
 async def submit_survey(db: AsyncDatabase, user: dict, answers: dict, now: datetime) -> tuple[dict, dict]:
-    """설문을 저장(다시 내면 덮어씀)하고 설문 방을 building으로 만든다. (설문 문서, 방 문서)를 돌려준다.
+    """설문을 저장하고 설문 방을 building으로 만든다. (설문 문서, 방 문서)를 돌려준다.
 
-    다시 낸 경우 같은 방을 쓰고, 그 방의 인격과 대화 기록은 지운다. 생성은 호출한 쪽이 백그라운드로 시작한다.
+    계정당 한 번만 받는다. 보장은 surveys_user_unique 인덱스가 한다. 저장이 도중에 실패하면 아무것도 남지 않아
+    다시 낼 수 있다. 생성은 호출한 쪽이 백그라운드로 시작한다.
     """
     validate_answers(answers, meta_values.SURVEY_QUESTIONS)
     day = now.date().isoformat()
@@ -66,30 +66,22 @@ async def submit_survey(db: AsyncDatabase, user: dict, answers: dict, now: datet
         bumped = await db[USERS].update_one({"_id": user["_id"]}, {"$inc": {"rev": 1}}, session=session)
         if bumped.matched_count == 0:
             raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
-        survey = await db[SURVEYS].find_one_and_update(
-            {"user_id": user["_id"]},
-            {"$set": {"answers": answers, "created_at": now}},
-            upsert=True, return_document=ReturnDocument.AFTER, session=session,
-        )
-        room = await db[ROOMS].find_one_and_update(
-            {"user_id": user["_id"], "kind": "survey", "seq": SURVEY_ROOM_SEQ},
-            {
-                "$setOnInsert": {"created_at": now},
-                "$set": {"status": "building", "period_start": day, "period_end": day, "build_id": ObjectId()},
-                "$inc": {"rev": 1, "chat_gen": 1},
-            },
-            upsert=True, return_document=ReturnDocument.AFTER, session=session,
-        )
-        await db[PERSONAS].delete_many({"room_id": room["_id"]}, session=session)
-        await db[CHAT_MESSAGES].delete_many({"room_id": room["_id"]}, session=session)
+        survey = {"_id": ObjectId(), "user_id": user["_id"], "answers": answers, "created_at": now}
+        await db[SURVEYS].insert_one(survey, session=session)
+        room = {
+            "_id": ObjectId(), "user_id": user["_id"], "kind": "survey", "seq": SURVEY_ROOM_SEQ, "created_at": now,
+            "status": "building", "period_start": day, "period_end": day,
+            "build_id": ObjectId(), "build_started_at": now, "rev": 1, "chat_gen": 1,
+        }
+        await db[ROOMS].insert_one(room, session=session)
         return survey, room
 
     try:
         return await run_transaction(db, _txn)
     except DuplicateKeyError as exc:
-        if (exc.details or {}).get("keyPattern") not in _RETRY_KEYS:
+        if (exc.details or {}).get("keyPattern") != {"user_id": 1}:  # 설문 중복이 아닌 오류는 숨기지 않는다
             raise
-        return await run_transaction(db, _txn)
+        raise AppError(409, "SURVEY_ALREADY_SUBMITTED", "설문은 한 번만 낼 수 있습니다.") from None
 
 
 def survey_out(survey: dict, room: dict) -> s.SurveyOut:

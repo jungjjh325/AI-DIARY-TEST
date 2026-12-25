@@ -60,6 +60,7 @@ cp .env.example .env
 | `SMTP_USER`, `SMTP_PASSWORD` | 인증 메일을 보낼 계정(Gmail은 앱 비밀번호). 비면 인증번호 발송만 500 `SERVER_MISCONFIGURED`. 인증번호는 서버 창이나 로그에 표시하지 않는다 |
 | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URIS` | 카카오 로그인. 하나라도 비면 카카오 로그인만 500 `SERVER_MISCONFIGURED` |
 | `KAKAO_DEV_FRONT_URL` | 개발용. `/auth/kakao/callback`을 열어 결과를 이 주소로 넘긴다. 운영에서는 비운다 |
+| `BUILD_TIMEOUT_SECONDS` | 인격 생성 제한 시간(초, 기본 300). 넘으면 방이 `failed`가 되어 다시 만들 수 있다 |
 | `CORS_ORIGINS` | 프론트 개발 서버 주소(쉼표로 여러 개) |
 
 `.env`에는 비밀값이 들어가므로 절대 커밋하지 않는다.

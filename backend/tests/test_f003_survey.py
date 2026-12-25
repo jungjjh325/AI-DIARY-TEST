@@ -1,6 +1,8 @@
 """F-003 설문·방: 방 ID 문자열과 잘못된 ID 404(AC-007), 설문 저장·재제출(AC-012), 동시 제출(AC-013),
 탈퇴 뒤 늦게 온 요청(AC-022), F-002 설문·인격 생성·재생성 동작(AC-016).
 
+F-005(설문은 계정당 한 번)에서 재제출을 허용하던 6개를 새 규칙으로 바꿨다.
+
 앱은 conftest의 make_env(가짜 LLM 응답 목록·가변 시계·테스트 임시 DB)로 만든다.
 백그라운드 인격 생성은 TestClient 안에서 응답 전에 끝난다(Starlette BackgroundTasks).
 DB 확인·조작은 동기 pymongo 클라이언트(mongo_db)로 한다.
@@ -219,9 +221,8 @@ def test_ac_007_bad_id_on_chat_and_build_paths(make_env, mongo_db, check_error, 
 # AC-012
 # ---------------------------------------------------------------------------
 
-# AC-012: 설문 → 2턴 대화 → 다른 답으로 재제출하면 설문·방 문서는 1개씩, 같은 room_id, 새 프로필로 built,
-#         personas 1개, chat_messages 0개
-def test_ac_012_survey_documents_on_resubmit(make_env, mongo_db):
+# AC-012 (F-005 변경): 설문 → 2턴 대화 → 다른 답으로 재제출하면 409이고 설문·방·인격·대화가 그대로다
+def test_ac_012_survey_documents_on_resubmit(make_env, mongo_db, check_error):
     env = make_env([profile_json("A"), reply_json("첫 번째 답"), reply_json("두 번째 답"), profile_json("B")])
     headers, room_id, answers_a = user_with_room(env, tag="A")
     user_id = oid(user_id_of(headers, env))
@@ -232,22 +233,19 @@ def test_ac_012_survey_documents_on_resubmit(make_env, mongo_db):
 
     answers_b = make_answers(env.client, "B")
     res = env.client.put(f"{PREFIX}/survey", json={"answers": answers_b}, headers=headers)
-    assert res.status_code == 200, res.text
-    assert res.json()["room_id"] == room_id
+    assert res.status_code == 409, res.text
+    check_error(res.json(), "SURVEY_ALREADY_SUBMITTED")
 
     surveys = list(db["surveys"].find({"user_id": user_id}))
     assert len(surveys) == 1
-    assert surveys[0]["answers"] == answers_b
-    assert db["rooms"].count_documents({"user_id": user_id, "kind": "survey", "seq": 1}) == 1
+    assert surveys[0]["answers"] == answers_a
     assert db["rooms"].count_documents({"user_id": user_id}) == 1
 
     room = get_room(env, headers, room_id)
     assert room["status"] == "built"
-    assert room["profile_summary"] == make_profile("B")["기본_성향"]["관심사"]["설명"]
+    assert room["profile_summary"] == make_profile("A")["기본_성향"]["관심사"]["설명"]
     assert db["personas"].count_documents({"room_id": oid(room_id)}) == 1
-    profile, _ = get_persona_profile(db, room_id)
-    assert profile["기본_성향"]["말투"]["설명"] == make_profile("B")["기본_성향"]["말투"]["설명"]
-    assert db["chat_messages"].count_documents({"room_id": oid(room_id)}) == 0
+    assert db["chat_messages"].count_documents({"room_id": oid(room_id)}) == 4
 
 
 # AC-012: 설문 문서의 user_id는 ObjectId이고, 방의 기간은 "YYYY-MM-DD" 문자열(설문일, UTC)이다
@@ -266,55 +264,45 @@ def test_ac_012_survey_document_fields(make_env, mongo_db):
     assert room["period_start"] == room["period_end"] == day
 
 
-# AC-012 (실패 경로): 재제출 중 대화 기록 삭제 단계가 실패하면 500이고, 설문·방·인격·대화가 재제출 전과 같다
+# AC-012 (실패 경로, F-005 변경): 첫 제출이 방 저장 단계에서 실패하면 500이고 아무것도 남지 않으며, 다시 내면 200이다
 def test_ac_012_resubmit_failure_rolls_back(monkeypatch, make_env, mongo_db, check_error):
     from pymongo.asynchronous.collection import AsyncCollection
     from pymongo.errors import OperationFailure
 
-    env = make_env([profile_json("A"), reply_json("첫 번째 답"), reply_json("두 번째 답"), profile_json("B")],
-                   raise_server_exceptions=False)
-    headers, room_id, answers_a = user_with_room(env, tag="A")
-    assert chat(env, headers, room_id, "안녕").status_code == 200
-    assert chat(env, headers, room_id, "뭐 해?").status_code == 200
+    env = make_env([profile_json("A")], raise_server_exceptions=False)
+    tokens = signup(env.client)
+    headers = bearer(tokens["access_token"])
     db = mongo_db()
-    user_id = oid(user_id_of(headers, env))
+    user_id = oid(tokens["user"]["id"])
+    before = db["users"].find_one({"_id": user_id})
 
-    def snapshot():
-        return {
-            "surveys": list(db["surveys"].find({"user_id": user_id})),
-            "rooms": list(db["rooms"].find({"user_id": user_id})),
-            "personas": list(db["personas"].find({"room_id": oid(room_id)})),
-            "chat_messages": list(db["chat_messages"].find({"room_id": oid(room_id)}).sort("_id", 1)),
-        }
-
-    before = snapshot()
-    assert len(before["chat_messages"]) == 4 and len(before["personas"]) == 1
-    builds_before = len(build_calls(env.llm))
-
-    originals = {name: getattr(AsyncCollection, name) for name in ("delete_many", "bulk_write")}
+    originals = {name: getattr(AsyncCollection, name) for name in ("insert_one", "find_one_and_update", "update_one")}
     injected = []
 
     def make_failing(name):
         async def failing(coll, *args, **kwargs):
-            if coll.name == "chat_messages":  # 컬렉션 이름으로만 고른다 (구현 구조에 묶지 않음)
+            if coll.name == "rooms":  # 컬렉션 이름으로만 고른다 (구현 구조에 묶지 않음)
                 injected.append((coll.name, name))
-                raise OperationFailure("테스트: 대화 기록 삭제 실패 주입")
+                raise OperationFailure("테스트: 방 저장 실패 주입")
             return await originals[name](coll, *args, **kwargs)
 
         return failing
 
     for name in originals:
         monkeypatch.setattr(AsyncCollection, name, make_failing(name))
-    res = env.client.put(f"{PREFIX}/survey", json={"answers": make_answers(env.client, "B")}, headers=headers)
+    res = env.client.put(f"{PREFIX}/survey", json={"answers": make_answers(env.client, "A")}, headers=headers)
     for name, original in originals.items():
         monkeypatch.setattr(AsyncCollection, name, original)
 
-    assert injected, "재제출이 대화 기록 삭제 단계까지 가지 않음"
+    assert injected, "제출이 방 저장 단계까지 가지 않음"
     assert res.status_code == 500, res.text
     check_error(res.json(), "INTERNAL_ERROR")
-    assert snapshot() == before
-    assert len(build_calls(env.llm)) == builds_before  # 인격 생성이 시작되지 않았다
-    assert env.client.get(f"{PREFIX}/survey", headers=headers).json()["answers"] == answers_a
+    assert db["surveys"].count_documents({"user_id": user_id}) == 0
+    assert db["rooms"].count_documents({"user_id": user_id}) == 0
+    assert db["users"].find_one({"_id": user_id}) == before  # rev까지 되돌아간다
+    assert build_calls(env.llm) == []  # 인격 생성이 시작되지 않았다
+
+    room_id = submit_survey(env.client, headers, make_answers(env.client, "B"))
     assert get_room(env, headers, room_id)["status"] == "built"
 
 
@@ -323,8 +311,8 @@ def test_ac_012_resubmit_failure_rolls_back(monkeypatch, make_env, mongo_db, che
 # ---------------------------------------------------------------------------
 
 # AC-013: 같은 토큰으로 PUT /survey를 동시에 2번 보내도(두 요청이 모두 설문 저장 서비스에 들어간 뒤 진행)
-#         500이 아니고 같은 room_id, 그 ID가 DB의 유일한 설문 방 _id이며 설문·설문 방 문서는 1개씩
-def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
+#         500이 아니고 하나만 200, 하나는 409다(F-005 변경). 설문·설문 방 문서는 1개씩이고 200의 room_id와 같다
+def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db, check_error):
     import app.routers.account as account_module  # 라우터를 먼저 불러 직접 참조 여부를 확인한다
     import app.services.survey as survey_module
 
@@ -369,9 +357,9 @@ def test_ac_013_concurrent_survey_submit(monkeypatch, make_env, mongo_db):
     assert not gate["timed_out"], "두 요청이 동시에 서비스에 들어가지 않음"
     statuses = [r.status_code for r in results]
     assert all(s != 500 for s in statuses), [r.text for r in results]
-    assert statuses == [200, 200], [r.text for r in results]
-    room_ids = {r.json()["room_id"] for r in results}
-    assert len(room_ids) == 1, room_ids
+    assert sorted(statuses) == [200, 409], [r.text for r in results]
+    check_error(next(r for r in results if r.status_code == 409).json(), "SURVEY_ALREADY_SUBMITTED")
+    room_ids = {r.json()["room_id"] for r in results if r.status_code == 200}
 
     db = mongo_db()
     user_id = oid(tokens["user"]["id"])
@@ -548,13 +536,13 @@ def test_ac_016_invalid_answers_rejected(make_env, mongo_db, check_error, case):
     assert env.llm.calls == []
 
 
-# AC-016: 선택형 문항의 모든 선택지는 받아들인다 (거부가 과하지 않다)
+# AC-016: 선택형 문항의 모든 선택지는 받아들인다 (거부가 과하지 않다). 설문은 한 번뿐이라 선택지마다 새 계정을 쓴다
 def test_ac_016_every_choice_accepted(make_env):
     env = make_env()
-    headers = bearer(signup(env.client)["access_token"])
     questions = env.client.get(f"{PREFIX}/meta").json()["survey_questions"]
     choice_q = next(q for q in questions if q["kind"] == "choice")
-    for value in choice_q["choices"]:
+    for i, value in enumerate(choice_q["choices"]):
+        headers = bearer(signup(env.client, email=f"choice{i}@example.com")["access_token"])
         answers = make_answers(env.client)
         answers[choice_q["id"]] = value
         res = env.client.put(f"{PREFIX}/survey", json={"answers": answers}, headers=headers)
@@ -653,10 +641,10 @@ def test_ac_016_llm_error_marks_failed(make_env):
     assert get_room(env, headers, res.json()["room_id"])["status"] == "failed"
 
 
-# AC-016: 설문을 다른 답으로 다시 내면 같은 room_id, 새 프로필로 built, 대화 기록은 빈 목록, 두 번째 프롬프트에 새 답
-def test_ac_016_resubmit_rebuilds_and_clears_chat(make_env, mongo_db):
+# AC-016 (F-005 변경): 설문을 다른 답으로 다시 내면 409이고, 인격을 다시 만들지 않으며 대화 기록도 남아 있다
+def test_ac_016_resubmit_rebuilds_and_clears_chat(make_env, mongo_db, check_error):
     env = make_env([profile_json("A"), reply_json("첫 번째 답"), reply_json("두 번째 답"), profile_json("B")])
-    headers, room_id, _ = user_with_room(env, tag="A")
+    headers, room_id, answers_a = user_with_room(env, tag="A")
     assert chat(env, headers, room_id, "안녕").status_code == 200
     assert chat(env, headers, room_id, "뭐 해?").status_code == 200
     assert len(env.client.get(f"{PREFIX}/rooms/{room_id}/chat", headers=headers).json()) == 4
@@ -667,33 +655,29 @@ def test_ac_016_resubmit_rebuilds_and_clears_chat(make_env, mongo_db):
         if q["kind"] == "choice":
             answers_b[q["id"]] = q["choices"][-1]
     res = env.client.put(f"{PREFIX}/survey", json={"answers": answers_b}, headers=headers)
-    assert res.status_code == 200, res.text
-    assert res.json()["room_id"] == room_id
+    assert res.status_code == 409, res.text
+    check_error(res.json(), "SURVEY_ALREADY_SUBMITTED")
 
     room = get_room(env, headers, room_id)
     assert room["status"] == "built"
-    assert room["profile_summary"] == make_profile("B")["기본_성향"]["관심사"]["설명"]
+    assert room["profile_summary"] == make_profile("A")["기본_성향"]["관심사"]["설명"]
     history = env.client.get(f"{PREFIX}/rooms/{room_id}/chat", headers=headers)
     assert history.status_code == 200
-    assert history.json() == []
+    assert len(history.json()) == 4
     assert mongo_db()["rooms"].count_documents({"kind": "survey"}) == 1
-    assert env.client.get(f"{PREFIX}/survey", headers=headers).json()["answers"] == answers_b
-
-    builds = build_calls(env.llm)
-    assert len(builds) == 2
-    text = "\n".join(m["content"] for m in builds[1]["messages"])
-    for q in questions:
-        if q["kind"] == "text":
-            assert answers_b[q["id"]] in text
+    assert env.client.get(f"{PREFIX}/survey", headers=headers).json()["answers"] == answers_a
+    assert len(build_calls(env.llm)) == 1
 
 
-# AC-016: 다시 낸 설문의 생성이 실패하면 방은 failed가 되고 이전 대화는 남지 않는다
-def test_ac_016_resubmit_failure_marks_failed(make_env, mongo_db):
-    env = make_env([profile_json("A"), reply_json("답"), BAD_1, BAD_2, BAD_3])
-    headers, room_id, _ = user_with_room(env)
-    assert chat(env, headers, room_id, "안녕").status_code == 200
-    res = env.client.put(f"{PREFIX}/survey", json={"answers": make_answers(env.client, "B")}, headers=headers)
-    assert res.status_code == 200
-    assert res.json()["room_id"] == room_id
+# AC-016 (F-005 변경): 생성이 실패한 뒤 설문을 다시 내면 409이고, 저장된 답으로 build하면 built가 된다
+def test_ac_016_resubmit_failure_marks_failed(make_env, check_error):
+    env = make_env([BAD_1, BAD_2, BAD_3, profile_json("A")])
+    headers, room_id, answers = user_with_room(env)
     assert get_room(env, headers, room_id)["status"] == "failed"
-    assert mongo_db()["chat_messages"].count_documents({"room_id": oid(room_id)}) == 0
+    res = env.client.put(f"{PREFIX}/survey", json={"answers": make_answers(env.client, "B")}, headers=headers)
+    assert res.status_code == 409, res.text
+    check_error(res.json(), "SURVEY_ALREADY_SUBMITTED")
+    assert get_room(env, headers, room_id)["status"] == "failed"
+    assert env.client.post(f"{PREFIX}/rooms/{room_id}/build", headers=headers).status_code == 202
+    assert get_room(env, headers, room_id)["status"] == "built"
+    assert env.client.get(f"{PREFIX}/survey", headers=headers).json()["answers"] == answers

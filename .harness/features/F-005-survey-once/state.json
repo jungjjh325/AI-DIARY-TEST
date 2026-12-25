@@ -1,6 +1,6 @@
 {
   "featureId": "F-005-survey-once",
-  "phase": "tests",
+  "phase": "done",
   "blocked": null,
   "approvals": {
     "design": {
@@ -13,12 +13,31 @@
         ]
       }
     },
-    "tests": null
+    "tests": {
+      "at": "2026-12-25T06:03:36.463Z",
+      "by": "user",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
+    }
   },
   "build": {
     "currentTask": null,
-    "attempts": {},
-    "completed": []
+    "attempts": {
+      "T-001": 1,
+      "T-002": 1,
+      "T-003": 2,
+      "T-004": 1
+    },
+    "completed": [
+      "T-001",
+      "T-002",
+      "T-003",
+      "T-004"
+    ]
   },
   "verify": {
     "reviewRounds": 0
@@ -57,6 +76,40 @@
           "CLAUDECODE"
         ]
       }
+    },
+    {
+      "at": "2026-12-25T05:59:43.542Z",
+      "from": "tests",
+      "to": "tests_review",
+      "actor": "ai",
+      "note": "advance (red 확인)"
+    },
+    {
+      "at": "2026-12-25T06:03:36.473Z",
+      "from": "tests_review",
+      "to": "build",
+      "actor": "user",
+      "note": "approve tests (테스트 잠금)",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
+    },
+    {
+      "at": "2026-12-25T06:19:21.025Z",
+      "from": "build",
+      "to": "verify",
+      "actor": "ai",
+      "note": "advance"
+    },
+    {
+      "at": "2026-12-25T06:21:29.523Z",
+      "from": "verify",
+      "to": "done",
+      "actor": "ai",
+      "note": "verify 통과"
     }
   ]
 }
