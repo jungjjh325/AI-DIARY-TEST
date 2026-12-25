@@ -1,7 +1,7 @@
 """인증: 비밀번호 해시(argon2), access 토큰(JWT), refresh 토큰(DB에 해시만 저장)."""
 import hashlib
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
@@ -21,10 +21,6 @@ from app.services import email_verification
 _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("timeroom-dummy-password")  # 없는 이메일도 같은 시간이 걸리게
 ALGORITHM = "HS256"
-
-
-def from_db_time(dt: datetime) -> datetime:
-    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
 
 
 # ----- 비밀번호 -----
@@ -86,7 +82,7 @@ def _hash_refresh(raw: str) -> str:
 
 def user_out(user: dict) -> s.User:
     return s.User(id=str(user["_id"]), email=user.get("email"), nickname=user["nickname"],
-                  created_at=from_db_time(user["created_at"]))
+                  created_at=user["created_at"])
 
 
 async def issue_tokens(db: AsyncDatabase, user: dict, settings, now: datetime, *,

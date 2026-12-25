@@ -7,13 +7,14 @@
 | 위치 | 내용 |
 |---|---|
 | `backend/` | FastAPI + MongoDB 서버. [실행·테스트 방법](backend/README.md) |
-| `frontend/index.html` | 임시 로그인·회원가입 화면 |
+| `frontend/index.html` | 임시 로그인·회원가입·설문 화면 |
 | `dev/windows/` | 윈도우 실행 파일 |
-| `docs/` | 작업 지시서([기능·API](docs/TimeRoom_backend_v2.md), [DB·인증](docs/TimeRoom_kakao_login.md)), [하네스 개선점](docs/하네스_개선점.md) |
+| `docs/` | 작업 지시서([기능·API](docs/TimeRoom_backend_v2.md), [DB·인증](docs/TimeRoom_kakao_login.md)) |
 | `.harness/`, `.claude/`, `harness.yaml` | 하네스 기록과 설정 |
 
 ## 지금 되는 것
 
 - ✅ 이메일 가입(인증번호)·로그인, 카카오 로그인, 탈퇴
-- ✅ 설문 → 임시 인격 → 대화 (서버 API만, 화면 없음)
+- ✅ 설문(계정당 한 번) → 임시 인격
+- ✅ 임시 인격과 대화 (서버 API만, 화면 없음)
 - ⬜ 일기·사진·커플·공유 (서버가 예시 응답만 주고 저장하지 않음)

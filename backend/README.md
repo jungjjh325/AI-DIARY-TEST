@@ -100,7 +100,7 @@ python3 -m pytest backend/tests -q -c backend/pytest.ini --rootdir=. --import-mo
 - 이메일 가입: `POST /auth/email/send` `{email}` → 메일로 온 6자리 번호를 `POST /auth/signup`의 `code`에 넣는다. 번호는 5분 유효, 5번 틀리면 폐기, 재발송은 1분 뒤. 틀리면 400 `INVALID_EMAIL_CODE`, 없으면 400 `EMAIL_CODE_REQUIRED`.
 - 카카오: `GET /auth/kakao/start`의 `authorize_url`에 `&state=무작위값`을 붙여 이동 → 돌아온 `state` 확인 → `POST /auth/kakao` `{code, redirect_uri}`. 기존 회원은 토큰, 처음이면 `{signup_required, signup_token, nickname}` → `POST /auth/kakao/signup` `{signup_token, nickname}`(10분 안).
 - **`user.email`은 카카오 회원이면 `null`이다.**
-- 설문: `PUT /survey`는 바로 응답하고 방은 `building`. `GET /rooms/{room_id}`를 몇 초마다 확인해 `built`가 되면 대화, `failed`면 `POST /rooms/{id}/build`로 다시 시도.
+- 설문: 계정당 한 번만 낼 수 있다(이미 냈으면 409 `SURVEY_ALREADY_SUBMITTED`). `GET /survey`가 404면 아직 안 낸 것이다. `PUT /survey`는 바로 응답하고 방은 `building`. `GET /rooms/{room_id}`를 몇 초마다 확인해 `built`가 되면 대화, `failed`면 `POST /rooms/{id}/build`로 다시 시도.
 - 대화: `POST /rooms/{id}/chat` → `{reply, evidence}`. 방이 `built`가 아니면 409 `ROOM_NOT_READY`, AI 실패는 502 `LLM_ERROR`(다시 보내면 됨).
 - CORS: `.env`의 `CORS_ORIGINS`에 프론트 개발 서버 주소를 쉼표로 넣는다.
 - `GET /meta`의 `emotion_reasons`, `survey_questions`는 팀 확정 전 임시값(`provisional: true`). 값은 `app/core/meta_values.py`.

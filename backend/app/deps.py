@@ -7,7 +7,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from app.db import USERS, get_db, parse_object_id
 from app.errors import AppError
-from app.services.auth import decode_access_payload, from_db_time
+from app.services.auth import decode_access_payload
 
 # OpenAPI(/docs)에 Bearer 인증 방식을 노출한다. 오류 형식은 직접 만든다(auto_error=False).
 bearer_scheme = HTTPBearer(auto_error=False, description="로그인 후 받은 access_token")
@@ -51,6 +51,6 @@ async def get_current_user(
     oid = parse_object_id(user_id)
     user = await db[USERS].find_one({"_id": oid}) if oid is not None else None
     # 탈퇴한 사용자의 토큰, 또는 가입 전에 발급된 토큰은 거부 (iat는 정수 초, created_at은 밀리초)
-    if user is None or issued_at < int(from_db_time(user["created_at"]).timestamp()):
+    if user is None or issued_at < int(user["created_at"].timestamp()):
         raise AppError(401, "UNAUTHORIZED", "로그인이 필요합니다.")
     return user

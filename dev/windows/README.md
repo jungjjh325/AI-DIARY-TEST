@@ -7,7 +7,7 @@
 | `1-setup.bat` | 파이썬 가상환경·패키지 설치, MongoDB 8.0 내려받기, `backend\.env` 만들기 | 처음 한 번 |
 | `2-start.bat` | MongoDB 켜기 → 서버 켜기 → 브라우저에 API 목록 열기 | 해 볼 때마다 |
 | `3-kakao.bat` | 카카오 키 연결 | 한 번 |
-| `4-front.bat` | 로그인·회원가입 화면 열기 (`http://localhost:5173`) | `2-start.bat`을 켠 뒤 |
+| `4-front.bat` | 로그인·회원가입·설문 화면 열기 (`http://localhost:5173`) | `2-start.bat`을 켠 뒤 |
 | `5-db.bat` | DB에 저장된 회원 보기·지우기 | `2-start.bat`을 켠 뒤 |
 | `6-mail.bat` | 인증번호를 진짜 메일로 보내도록 Gmail 연결 | 한 번 |
 
@@ -32,7 +32,7 @@ git checkout claude/admiring-galileo-oo6xla
 1. `1-setup.bat` 더블클릭 → "준비 끝!"이 나올 때까지 기다림 (처음엔 몇 분)
 2. `6-mail.bat`으로 인증 메일을 보낼 Gmail 연결 (한 번만, 아래 설명)
 3. `2-start.bat` 더블클릭 → 서버가 켜짐. 창은 닫지 않기 (API 목록 `http://127.0.0.1:8000/docs`도 같이 열림)
-4. `4-front.bat` 더블클릭 → `http://localhost:5173`에서 이메일을 넣고 **인증번호 받기** → 번호·비밀번호·닉네임을 넣고 가입
+4. `4-front.bat` 더블클릭 → `http://localhost:5173`에서 이메일을 넣고 **인증번호 받기** → 번호·비밀번호·닉네임을 넣고 가입 → 이어서 나오는 설문 내기 (한 번만 낼 수 있음)
 5. `5-db.bat`으로 저장된 회원 확인 (번호를 입력하면 그 회원을 지움)
 6. 끄기: 검은 창에서 **Ctrl + C**
 

@@ -6,7 +6,6 @@
 import json
 import logging
 import re
-
 from datetime import UTC, datetime
 
 from bson import ObjectId
@@ -16,6 +15,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from starlette.concurrency import run_in_threadpool
 
 from app.adapters.llm.base import LLMClient, LLMError
+from app.core import meta_values
 from app.core.profile import Profile
 from app.core.templates import load_prompt, render_template
 from app.db import PERSONAS, ROOMS, SURVEYS, run_transaction
@@ -98,16 +98,11 @@ def diary_prompt(snapshots: list[tuple[str, str]]) -> str:
 
 async def _load_prompt_input(db: AsyncDatabase, room_id: ObjectId, build_id: ObjectId):
     """프롬프트에 필요한 값만 읽는다. 방이 이 생성 요청의 것이 아니면 None."""
-    from app.core import meta_values
-
     room = await db[ROOMS].find_one({"_id": room_id, "status": "building", "build_id": build_id})
     if room is None:
         return None
     if room["kind"] == "survey":
         survey = await db[SURVEYS].find_one({"user_id": room["user_id"]})
-        # 재제출은 설문과 build_id를 한 트랜잭션에서 바꾼다. 읽는 사이 바뀌었으면 이 작업은 이미 무효다
-        if await db[ROOMS].count_documents({"_id": room_id, "status": "building", "build_id": build_id}) != 1:
-            return None
         if survey is None:
             return ("error", None, None)
         prompt = survey_prompt(survey["answers"], meta_values.SURVEY_QUESTIONS, room["period_start"])
@@ -118,7 +113,7 @@ async def _load_prompt_input(db: AsyncDatabase, room_id: ObjectId, build_id: Obj
 
 async def _finish(db: AsyncDatabase, room_id: ObjectId, build_id: ObjectId, profile: Profile | None,
                   unmatched: list[str]) -> None:
-    """결과를 저장한다. 그 사이 다시 내거나 재생성을 요청해 build_id가 바뀌었으면 아무것도 하지 않는다."""
+    """결과를 저장한다. 그 사이 재생성을 요청해 build_id가 바뀌었으면 아무것도 하지 않는다."""
 
     async def _txn(session: AsyncClientSession) -> None:
         status = "failed" if profile is None else "built"

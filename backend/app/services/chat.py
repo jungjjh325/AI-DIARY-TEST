@@ -73,7 +73,7 @@ async def send_message(db: AsyncDatabase, llm: LLMClient, user: dict, room_id: s
     )
     messages = [{"role": "system", "content": system}, *await _recent_turns(db, room["_id"]),
                 {"role": "user", "content": message}]
-    # LLM 호출 전에 읽은 값. 저장 때 이 값이 그대로여야 한다(재제출·재생성·초기화가 끼어들면 저장하지 않음)
+    # LLM 호출 전에 읽은 값. 저장 때 이 값이 그대로여야 한다(재생성·초기화가 끼어들면 저장하지 않음)
     build_id = room.get("build_id")
     chat_gen = room.get("chat_gen")
     persona_id = persona["_id"]
