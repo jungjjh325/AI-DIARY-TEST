@@ -1,0 +1,62 @@
+{
+  "featureId": "F-005-survey-once",
+  "phase": "tests",
+  "blocked": null,
+  "approvals": {
+    "design": {
+      "at": "2026-12-25T05:48:46.714Z",
+      "by": "user",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
+    },
+    "tests": null
+  },
+  "build": {
+    "currentTask": null,
+    "attempts": {},
+    "completed": []
+  },
+  "verify": {
+    "reviewRounds": 0
+  },
+  "history": [
+    {
+      "at": "2026-12-25T05:45:17.009Z",
+      "from": "new",
+      "to": "spec",
+      "actor": "ai",
+      "note": "new"
+    },
+    {
+      "at": "2026-12-25T05:46:10.079Z",
+      "from": "spec",
+      "to": "design",
+      "actor": "ai",
+      "note": "advance"
+    },
+    {
+      "at": "2026-12-25T05:46:10.327Z",
+      "from": "design",
+      "to": "design_review",
+      "actor": "ai",
+      "note": "advance"
+    },
+    {
+      "at": "2026-12-25T05:48:46.722Z",
+      "from": "design_review",
+      "to": "tests",
+      "actor": "user",
+      "note": "approve design",
+      "env": {
+        "tty": false,
+        "agents": [
+          "CLAUDECODE"
+        ]
+      }
+    }
+  ]
+}

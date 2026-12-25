@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "nextSeq": 5,
-  "active": "F-004-kakao-login",
+  "nextSeq": 6,
+  "active": "F-005-survey-once",
   "features": [
     {
       "id": "F-001-backend-step1",
@@ -22,6 +22,11 @@
       "id": "F-004-kakao-login",
       "title": "TimeRoom 백엔드 4단계: 카카오 로그인 — POST /auth/kakao로 기존 회원은 토큰 발급, 신규는 닉네임 확인 후 가입, 이메일 로그인 유지, 개발용 테스트 페이지",
       "createdAt": "2026-12-24T09:03:42.828Z"
+    },
+    {
+      "id": "F-005-survey-once",
+      "title": "TimeRoom 백엔드: 임시 인격 설문은 이메일 가입·카카오 첫 로그인 모두 계정당 1번만. 첫 제출이 도중에 실패하면 다시 제출 가능. building에 멈춘 방은 failed",
+      "createdAt": "2026-12-25T05:45:17.006Z"
     }
   ]
 }
