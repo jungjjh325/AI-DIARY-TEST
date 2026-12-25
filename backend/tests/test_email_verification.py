@@ -173,6 +173,19 @@ def test_smtp_without_account_is_misconfigured(env, check_error):
     check_error(res.json(), "SERVER_MISCONFIGURED")
 
 
+def test_code_and_address_never_reach_server_output(make_env, check_error, capfd, caplog):
+    """메일 설정이 없으면(예전 EMAIL_PROVIDER=console 포함) 번호를 서버 창에 보여 주지 않고 발송을 거부한다."""
+    caplog.set_level("DEBUG")
+    e = make_env(EMAIL_VERIFICATION_REQUIRED=True, EMAIL_PROVIDER="console")
+    res = e.client.post(SEND, json={"email": EMAIL})
+    captured = capfd.readouterr()
+    output = captured.out + captured.err + caplog.text
+    assert EMAIL not in output
+    assert "인증번호:" not in output
+    assert res.status_code == 500
+    check_error(res.json(), "SERVER_MISCONFIGURED")
+
+
 def test_smtp_mailer_logs_in_and_sends_to_one_recipient(make_settings, monkeypatch):
     from app.adapters.mail import MailError
     from app.adapters.mail.smtp import SmtpMailer

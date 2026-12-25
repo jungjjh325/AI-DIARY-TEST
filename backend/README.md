@@ -57,7 +57,7 @@ cp .env.example .env
 | `LLM_PROVIDER` | `fake`면 OpenAI 키 없이 정해진 답을 준다(프론트 개발용). 실제 AI는 `openai` |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | `LLM_PROVIDER=openai`일 때만 필요 |
 | `EMAIL_VERIFICATION_REQUIRED` | `true`면 이메일 가입에 인증번호가 필요하다. 운영에서는 `true`로 둔다 |
-| `EMAIL_PROVIDER` | `console`이면 메일 대신 인증번호를 서버 창에 표시(개발용), `smtp`면 실제 발송. `SMTP_USER`·`SMTP_PASSWORD`(Gmail은 앱 비밀번호) 필요 |
+| `SMTP_USER`, `SMTP_PASSWORD` | 인증 메일을 보낼 계정(Gmail은 앱 비밀번호). 비면 인증번호 발송만 500 `SERVER_MISCONFIGURED`. 인증번호는 서버 창이나 로그에 표시하지 않는다 |
 | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URIS` | 카카오 로그인. 하나라도 비면 카카오 로그인만 500 `SERVER_MISCONFIGURED` |
 | `KAKAO_DEV_FRONT_URL` | 개발용. `/auth/kakao/callback`을 열어 결과를 이 주소로 넘긴다. 운영에서는 비운다 |
 | `CORS_ORIGINS` | 프론트 개발 서버 주소(쉼표로 여러 개) |

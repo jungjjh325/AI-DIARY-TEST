@@ -36,7 +36,7 @@ def main() -> int:
         return 1
     to = input("시험 메일을 받을 주소 (그냥 엔터 = 보내는 주소와 같게): ").strip() or user
 
-    values = {"EMAIL_VERIFICATION_REQUIRED": "true", "EMAIL_PROVIDER": "smtp",
+    values = {"EMAIL_VERIFICATION_REQUIRED": "true",
               "SMTP_USER": user, "SMTP_PASSWORD": password}
     print("시험 메일 보내는 중...")
     try:
