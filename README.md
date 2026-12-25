@@ -10,6 +10,7 @@
 | `frontend/index.html` | 임시 로그인·회원가입·설문 화면 |
 | `dev/windows/` | 윈도우 실행 파일 |
 | `docs/` | 작업 지시서([기능·API](docs/TimeRoom_backend_v2.md), [DB·인증](docs/TimeRoom_kakao_login.md)) |
+| `experiments/` | 앱에 연결되지 않은 실험. [연도별 인격](experiments/yearly_persona/README.md) |
 | `.harness/`, `.claude/`, `harness.yaml` | 하네스 기록과 설정 |
 
 ## 지금 되는 것
